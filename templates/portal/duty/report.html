@@ -1,0 +1,141 @@
+{% extends 'portal/base.html' %}
+{% block title %}Report Generation{% endblock %}
+{% block content %}
+
+{% include 'portal/includes/section_header.html' with icon='file-earmark-bar-graph' title='Report Generation' subtitle='Filter IPE / GP duties and download a colourful Excel report with marks status' %}
+
+{% if show_dept_filter %}
+<div class="filter-bar mb-3 flex-wrap">
+    {% include 'portal/includes/department_filter.html' %}
+</div>
+{% endif %}
+
+<div class="portal-card form-panel mb-4">
+    <div class="portal-card-header"><i class="bi bi-funnel"></i> Filters</div>
+    <div class="portal-card-body">
+        <form method="get" class="row g-3 align-items-end" id="reportFilterForm">
+            {% if department %}
+            <input type="hidden" name="department" value="{{ department.pk }}">
+            {% endif %}
+            <div class="col-md-4">
+                <label class="form-label">Exam Type</label>
+                <select name="exam_type" class="form-select" onchange="this.form.submit()">
+                    <option value="ALL" {% if exam_type == 'ALL' %}selected{% endif %}>All</option>
+                    <option value="IPE" {% if exam_type == 'IPE' %}selected{% endif %}>IPE</option>
+                    <option value="GP" {% if exam_type == 'GP' %}selected{% endif %}>GP</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Subject</label>
+                <select name="subject" class="form-select" onchange="this.form.submit()">
+                    <option value="ALL" {% if subject_id == 'ALL' %}selected{% endif %}>All Subjects</option>
+                    {% for s in subjects %}
+                    <option value="{{ s.pk }}" {% if subject_id == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4 d-flex gap-2">
+                <button type="submit" class="btn btn-primary"><i class="bi bi-search"></i> Apply</button>
+            </div>
+        </form>
+        <form method="post" class="mt-3">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="download_excel">
+            <input type="hidden" name="exam_type" value="{{ exam_type }}">
+            <input type="hidden" name="subject" value="{{ subject_id }}">
+            {% if department %}
+            <input type="hidden" name="department_id" value="{{ department.pk }}">
+            {% endif %}
+            <button type="submit" class="btn btn-accent" {% if not rows %}disabled{% endif %}>
+                <i class="bi bi-file-earmark-excel"></i> Download Colourful Excel
+            </button>
+            <span class="text-muted small ms-2">{{ rows|length }} entr{{ rows|length|pluralize:"y,ies" }}</span>
+        </form>
+    </div>
+</div>
+
+<div class="portal-card">
+    <div class="portal-card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-table"></i> Duty Entries</span>
+    </div>
+    <div class="portal-card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0 align-middle duty-report-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Exam</th>
+                        <th>Subject</th>
+                        <th>Batch</th>
+                        <th>Date</th>
+                        <th>Time</th>
+                        <th>Room</th>
+                        <th>Internal Faculty</th>
+                        <th>External Faculty</th>
+                        <th>Marks Entered</th>
+                        <th>Verified &amp; Locked</th>
+                        <th>Final Locked</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for row in rows %}
+                    <tr>
+                        <td>{{ forloop.counter }}</td>
+                        <td>
+                            <span class="badge {% if row.exam_type == 'IPE' %}badge-ipe{% else %}badge-gp{% endif %}">{{ row.exam_type }}</span>
+                        </td>
+                        <td>{{ row.subject_name }}</td>
+                        <td><span class="badge bg-primary">{{ row.batch }}</span></td>
+                        <td>{{ row.duty_date_display }}</td>
+                        <td>{{ row.time_slot|default:"—" }}</td>
+                        <td>{{ row.room_no|default:"—" }}</td>
+                        <td>{{ row.internal_name }}</td>
+                        <td>{{ row.external_name }}</td>
+                        <td>
+                            {% if row.marks_entered == 'Yes' %}
+                            <span class="badge bg-success">Yes</span>
+                            {% if row.marks_entered_at %}<div class="small text-muted">{{ row.marks_entered_at }}</div>{% endif %}
+                            {% else %}
+                            <span class="badge bg-warning text-dark">No</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if row.verified_locked == 'Yes' %}
+                            <span class="badge bg-success">Yes</span>
+                            {% if row.verified_locked_at %}<div class="small text-muted">{{ row.verified_locked_at }}</div>{% endif %}
+                            {% else %}
+                            <span class="badge bg-warning text-dark">No</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if row.final_locked == 'Yes' %}
+                            <span class="badge bg-success">Yes</span>
+                            {% if row.final_locked_at %}<div class="small text-muted">{{ row.final_locked_at }}</div>{% endif %}
+                            {% else %}
+                            <span class="badge bg-warning text-dark">No</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="12" class="text-center text-muted py-4">
+                            No duty entries found for the selected filters.
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<style>
+.duty-report-table th {
+    white-space: nowrap;
+    font-size: 0.82rem;
+    background: #0d2f4f;
+    color: #fff;
+}
+.duty-report-table td { font-size: 0.9rem; }
+</style>
+{% endblock %}

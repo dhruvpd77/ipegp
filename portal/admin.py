@@ -9,6 +9,7 @@ from .models import (
     MarksheetTemplate, FacultyDutyAssignment, DutyScheduleUpload,
     SubjectSyllabus, SubjectPaper, FacultySubjectAssignment,
     ExternalRegistrationForm, ExternalRegistrationField, ExternalRegistrationSubmission,
+    PermanentExternalProfile,
 )
 
 
@@ -46,3 +47,4 @@ admin.site.register(FacultySubjectAssignment)
 admin.site.register(ExternalRegistrationForm)
 admin.site.register(ExternalRegistrationField)
 admin.site.register(ExternalRegistrationSubmission)
+admin.site.register(PermanentExternalProfile)

@@ -85,6 +85,7 @@
                     </div>
                     <div class="mb-2">
                         <label class="form-label small mb-1">Or draw signature</label>
+                        <p class="small text-muted mb-1">Draw with a thick bold stroke for a clear signature on the letter.</p>
                         <div class="border rounded bg-white overflow-hidden">
                             <canvas id="sigCanvas" width="420" height="140"
                                     style="width:100%; height:140px; touch-action:none; cursor:crosshair; display:block;"></canvas>
@@ -114,56 +115,143 @@
         </div>
 
         <div class="portal-card form-panel mb-4">
-            <div class="portal-card-header"><i class="bi bi-upload"></i> Create Letters — {{ selected_subject.name }}</div>
+            <div class="portal-card-header"><i class="bi bi-envelope-paper"></i> Create Letters — {{ selected_subject.name }}</div>
             <div class="portal-card-body">
                 <p class="small text-muted mb-3">
-                    Upload an Excel with <strong>Name, Designation, College Name, City/State, Email</strong>.
-                    Letter fields below apply to every examiner for <strong>{{ selected_subject.name }}</strong>.
+                    Two ways to generate letters for <strong>{{ selected_subject.name }}</strong>:
+                    upload Excel, or select accepted external responses (name + college).
                 </p>
                 <div class="mb-3">
                     <label class="form-label">Subject Name (on letter)</label>
                     <input type="text" class="form-control" value="{{ selected_subject.name }}" readonly>
                 </div>
-                <form method="post" enctype="multipart/form-data">
-                    {% csrf_token %}
-                    <input type="hidden" name="form_type" value="create">
-                    <input type="hidden" name="subject_id" value="{{ selected_subject.pk }}">
-                    {% if department %}<input type="hidden" name="department_id" value="{{ department.pk }}">{% endif %}
-                    <div class="mb-3">
-                        <label class="form-label" for="{{ form.excel_file.id_for_label }}">{{ form.excel_file.label }}</label>
-                        {{ form.excel_file }}
-                        {% if form.excel_file.help_text %}<div class="form-text">{{ form.excel_file.help_text }}</div>{% endif %}
-                        {% for e in form.excel_file.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+
+                {# Shared letter fields live in both forms via duplicated inputs OR one form with two submit actions #}
+                <ul class="nav nav-tabs mb-3" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="tab-excel-btn" data-bs-toggle="tab" data-bs-target="#tab-excel" type="button" role="tab">
+                            <i class="bi bi-upload"></i> Upload Excel
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="tab-select-btn" data-bs-toggle="tab" data-bs-target="#tab-select" type="button" role="tab">
+                            <i class="bi bi-people"></i> Select Externals
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="tab-excel" role="tabpanel">
+                        <form method="post" enctype="multipart/form-data">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_type" value="create">
+                            <input type="hidden" name="subject_id" value="{{ selected_subject.pk }}">
+                            {% if department %}<input type="hidden" name="department_id" value="{{ department.pk }}">{% endif %}
+                            <div class="mb-3">
+                                <label class="form-label" for="{{ form.excel_file.id_for_label }}">{{ form.excel_file.label }}</label>
+                                {{ form.excel_file }}
+                                {% if form.excel_file.help_text %}<div class="form-text">{{ form.excel_file.help_text }}</div>{% endif %}
+                                {% for e in form.excel_file.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="id_letter_date_excel">{{ form.letter_date.label }}</label>
+                                <input type="text" name="letter_date" id="id_letter_date_excel" class="form-control"
+                                       value="{{ form.letter_date.value|default:'' }}" placeholder="e.g. 17 Feb. 2025" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">{{ form.subject_line.label }}</label>
+                                <input type="text" name="subject_line" class="form-control"
+                                       value="{{ form.subject_line.value|default:form.subject_line.field.initial }}" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">{{ form.practical_date.label }}</label>
+                                <input type="text" name="practical_date" class="form-control"
+                                       value="{{ form.practical_date.value|default:'' }}" placeholder="e.g. 20 February 2025" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">{{ form.branch.label }}</label>
+                                <input type="text" name="branch" class="form-control"
+                                       value="{{ form.branch.value|default:form.branch.field.initial }}" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">{{ form.exam_time.label }}</label>
+                                <input type="text" name="exam_time" class="form-control"
+                                       value="{{ form.exam_time.value|default:form.exam_time.field.initial }}" required>
+                            </div>
+                            <button type="submit" class="btn btn-accent w-100">
+                                <i class="bi bi-envelope-paper"></i> Generate Letters from Excel
+                            </button>
+                        </form>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label" for="{{ form.letter_date.id_for_label }}">{{ form.letter_date.label }}</label>
-                        {{ form.letter_date }}
-                        {% for e in form.letter_date.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+
+                    <div class="tab-pane fade" id="tab-select" role="tabpanel">
+                        <form method="post" id="selectExternalsForm">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_type" value="create_from_responses">
+                            <input type="hidden" name="subject_id" value="{{ selected_subject.pk }}">
+                            {% if department %}<input type="hidden" name="department_id" value="{{ department.pk }}">{% endif %}
+
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Select External Examiners</label>
+                                <p class="form-text mt-0 mb-2">
+                                    From accepted Become External responses ({{ selected_subject.semester.name }}).
+                                    Shows <strong>name</strong> and <strong>college</strong> — select multiple.
+                                </p>
+                                {% if accepted_externals %}
+                                <div class="border rounded p-2" style="max-height:240px;overflow:auto;background:#f8fafc;">
+                                    <div class="form-check mb-2 pb-2 border-bottom">
+                                        <input class="form-check-input" type="checkbox" id="extSelectAll">
+                                        <label class="form-check-label fw-semibold" for="extSelectAll">Select all</label>
+                                    </div>
+                                    {% for ext in accepted_externals %}
+                                    <div class="form-check mb-2">
+                                        <input class="form-check-input ext-check" type="checkbox" name="submission_ids"
+                                               value="{{ ext.pk }}" id="ext_{{ ext.pk }}">
+                                        <label class="form-check-label" for="ext_{{ ext.pk }}">
+                                            <span class="fw-semibold">{{ ext.display_name }}</span>
+                                            <span class="text-muted"> — {{ ext.display_college|default:"College not given" }}</span>
+                                        </label>
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                                {% else %}
+                                <div class="alert alert-warning py-2 small mb-0">
+                                    No accepted external responses for this semester yet.
+                                    Accept responses under <strong>External Responses / Submissions</strong> first.
+                                </div>
+                                {% endif %}
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">{{ form.letter_date.label }}</label>
+                                <input type="text" name="letter_date" class="form-control" placeholder="e.g. 17 Feb. 2025" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">{{ form.subject_line.label }}</label>
+                                <input type="text" name="subject_line" class="form-control"
+                                       value="{{ form.subject_line.field.initial }}" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">{{ form.practical_date.label }}</label>
+                                <input type="text" name="practical_date" class="form-control" placeholder="e.g. 20 February 2025" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">{{ form.branch.label }}</label>
+                                <input type="text" name="branch" class="form-control"
+                                       value="{{ form.branch.field.initial }}" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">{{ form.exam_time.label }}</label>
+                                <input type="text" name="exam_time" class="form-control"
+                                       value="{{ form.exam_time.field.initial }}" required>
+                            </div>
+                            <button type="submit" class="btn btn-success w-100" {% if not accepted_externals %}disabled{% endif %}
+                                    onclick="return document.querySelectorAll('.ext-check:checked').length > 0 || (alert('Select at least one external examiner.'), false);">
+                                <i class="bi bi-envelope-check"></i> Generate Letters from Selected Externals
+                            </button>
+                        </form>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label" for="{{ form.subject_line.id_for_label }}">{{ form.subject_line.label }}</label>
-                        {{ form.subject_line }}
-                        {% for e in form.subject_line.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label" for="{{ form.practical_date.id_for_label }}">{{ form.practical_date.label }}</label>
-                        {{ form.practical_date }}
-                        {% for e in form.practical_date.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label" for="{{ form.branch.id_for_label }}">{{ form.branch.label }}</label>
-                        {{ form.branch }}
-                        {% for e in form.branch.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label" for="{{ form.exam_time.id_for_label }}">{{ form.exam_time.label }}</label>
-                        {{ form.exam_time }}
-                        {% for e in form.exam_time.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
-                    </div>
-                    <button type="submit" class="btn btn-accent w-100">
-                        <i class="bi bi-envelope-paper"></i> Generate Letters
-                    </button>
-                </form>
+                </div>
             </div>
         </div>
 
@@ -279,7 +367,7 @@
         <div class="portal-card">
             <div class="portal-card-body text-center text-muted py-5">
                 <i class="bi bi-envelope-paper display-6 d-block mb-3 opacity-50"></i>
-                Upload an Excel for <strong>{{ selected_subject.name }}</strong> to generate invitation letters.
+                Upload an Excel or select accepted externals for <strong>{{ selected_subject.name }}</strong> to generate invitation letters.
             </div>
         </div>
         {% endif %}
@@ -308,10 +396,10 @@
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, w, h);
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = 5.5;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        ctx.strokeStyle = '#1a1a2e';
+        ctx.strokeStyle = '#0a0a0a';
         dirty = false;
     }
 
@@ -365,6 +453,16 @@
 
     resizeCanvas();
     window.addEventListener('resize', resizeCanvas);
+})();
+
+(function () {
+    const selectAll = document.getElementById('extSelectAll');
+    if (!selectAll) return;
+    selectAll.addEventListener('change', function () {
+        document.querySelectorAll('.ext-check').forEach(function (cb) {
+            cb.checked = selectAll.checked;
+        });
+    });
 })();
 </script>
 

@@ -32,7 +32,7 @@
                     <input type="hidden" name="form_type" value="add_field">
                     <div class="mb-2"><label class="form-label">Field Label *</label>{{ field_form.field_label }}</div>
                     <div class="mb-2"><label class="form-label">Type *</label>{{ field_form.field_type }}</div>
-                    <div class="mb-2"><label class="form-label">Dropdown Options</label>{{ field_form.choices }}<div class="form-text">Comma-separated for Dropdown</div></div>
+                    <div class="mb-2"><label class="form-label">Dropdown / Date Options</label>{{ field_form.choices }}<div class="form-text">Comma-separated. For <strong>Dropdown</strong> or <strong>Date</strong> type — e.g. <code>24/07/2026, 25/07/2026</code> (registration form shows only these dates).</div></div>
                     <div class="mb-2"><label class="form-label">Help Text</label>{{ field_form.help_text }}</div>
                     <div class="mb-2 form-check">{{ field_form.is_required }} <label class="form-check-label">Required</label></div>
                     <div class="mb-3"><label class="form-label">Order</label>{{ field_form.order }}</div>
@@ -88,7 +88,7 @@
                                             </select>
                                         </div>
                                         <div class="col-md-2"><label class="form-label small">Order</label><input name="order" type="number" class="form-control form-control-sm" value="{{ f.order }}"></div>
-                                        <div class="col-md-3"><label class="form-label small">Choices</label><input name="choices" class="form-control form-control-sm" value="{{ f.choices }}"></div>
+                                        <div class="col-md-3"><label class="form-label small">Choices</label><input name="choices" class="form-control form-control-sm" value="{{ f.choices }}" placeholder="e.g. 24/07/2026, 25/07/2026"><div class="form-text">For Dropdown or Date</div></div>
                                         <div class="col-md-6"><label class="form-label small">Help Text</label><input name="help_text" class="form-control form-control-sm" value="{{ f.help_text }}"></div>
                                         <div class="col-md-3 d-flex align-items-end"><div class="form-check"><input type="checkbox" name="is_required" class="form-check-input" {% if f.is_required %}checked{% endif %}><label class="form-check-label small">Required</label></div></div>
                                         <div class="col-md-3 d-flex align-items-end"><button type="submit" class="btn btn-sm btn-primary-custom w-100">Save</button></div>

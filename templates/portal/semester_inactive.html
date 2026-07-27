@@ -15,15 +15,12 @@
                     The academic semester <strong>{{ semester.name }}</strong> is not active right now.
                 </p>
                 <p class="text-muted mb-4">
-                    Portal data and features are hidden until your institute activates this semester.
-                    Please contact your department or semester administrator.
+                    All logins and portal activities for this semester are blocked until a Super Admin
+                    activates it again.
                 </p>
                 <div class="d-flex justify-content-center gap-2 flex-wrap">
                     <a href="{% url 'portal:logout' %}" class="btn btn-primary-custom">
                         <i class="bi bi-box-arrow-right"></i> Logout
-                    </a>
-                    <a href="{% url 'portal:change_password' %}" class="btn btn-outline-secondary">
-                        <i class="bi bi-key"></i> Change Password
                     </a>
                 </div>
             </div>

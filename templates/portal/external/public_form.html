@@ -6,138 +6,211 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>External Examiner Registration | LJ University</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-    <link rel="stylesheet" href="{% static 'css/portal-public-theme.css' %}?v=3">
-    <link rel="stylesheet" href="{% static 'css/external-form.css' %}?v=4">
+    <link rel="stylesheet" href="{% static 'css/external-form.css' %}?v=33">
 </head>
-<body class="ext-page">
-<div class="ext-public-bg">
-    <nav class="ext-public-topbar">
-        <div class="pub-topbar-brand">
-            <div class="pub-logo-box" style="padding:0.4rem 0.65rem;">
-                <img src="{% static 'images/lju-logo.png' %}" alt="LJU" style="height:28px;">
+<body class="cx-body">
+<div class="cx-app">
+    <div class="cx-atmosphere" aria-hidden="true">
+        <div class="cx-atmosphere-photo"></div>
+        <div class="cx-atmosphere-wash cx-atmosphere-wash-soft"></div>
+    </div>
+
+    <div class="cx-content">
+        {% include 'portal/external/includes/public_topbar.html' %}
+
+        <main class="cx-main cx-main-solo">
+            {% if messages %}
+            <div class="cx-alerts">
+                {% for message in messages %}
+                <div class="alert alert-{{ message.tags }} alert-dismissible fade show mb-2 py-2 shadow-sm">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+                {% endfor %}
             </div>
-            <div class="pub-logo-box" style="padding:0.35rem 0.55rem;">
-                <img src="{% static 'images/ljiet-logo-sif.png' %}" alt="LJIET" style="height:32px;">
-            </div>
-            <span class="pub-topbar-title d-none d-sm-inline">IPE/GP Portal</span>
-        </div>
-        <a href="{% url 'portal:home' %}" class="pub-btn-outline"><i class="bi bi-box-arrow-in-right"></i> Sign In</a>
-    </nav>
-
-    {% if messages %}
-    <div class="container mt-3" style="max-width:780px;">
-        {% for message in messages %}
-        <div class="alert alert-{{ message.tags }} alert-dismissible fade show">{{ message }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-        {% endfor %}
-    </div>
-    {% endif %}
-
-    <div class="ext-hero">
-        <h1><i class="bi bi-person-badge me-2"></i>External Examiner Registration</h1>
-        <p>Register as an external examiner for IPE/GP examinations at LJ Institute of Engineering &amp; Technology, LJ University.</p>
-    </div>
-
-    {% if not reg_form %}
-    <div class="ext-picker-grid">
-        {% for f in active_forms %}
-        <a href="{% url 'portal:become_external_form' f.pk %}" class="ext-picker-card">
-            <span class="sem-badge">{{ f.semester.name }}</span>
-            <h5 class="fw-bold mb-1">{{ f.title }}</h5>
-            <p class="text-muted small mb-0">{{ f.semester.academic_year }}</p>
-        </a>
-        {% empty %}
-        <div class="col-12 text-center py-5" style="grid-column:1/-1;">
-            <i class="bi bi-calendar-x fs-1 d-block mb-2" style="color:rgba(201,162,39,0.5);"></i>
-            <p class="text-white-50">No registration forms are open at this time.</p>
-            <a href="{% url 'portal:home' %}" class="pub-btn-outline mt-2 d-inline-flex">Back to Sign In</a>
-        </div>
-        {% endfor %}
-    </div>
-
-    {% else %}
-    <div class="ext-form-card">
-        <div class="ext-form-card-header">
-            <h2>{{ reg_form.title }}</h2>
-            <p class="mb-0 small opacity-75">{{ reg_form.semester.name }} · {{ reg_form.semester.academic_year }}</p>
-        </div>
-        <div class="ext-form-card-body">
-            {% if reg_form.description %}
-            <p class="text-muted small mb-4">{{ reg_form.description }}</p>
             {% endif %}
 
-            <form method="post" enctype="multipart/form-data">
-                {% csrf_token %}
-
-                <div class="ext-section-title"><i class="bi bi-person"></i> Personal Details</div>
-                {% for field in form %}
-                {% if field.name in 'sr_no,email_address,examiner_name_bank,available_date,photograph,qualification,organization,designation,experience,email,contact_no' %}
-                <div class="ext-field-group">
-                    <label for="{{ field.id_for_label }}">
-                        {{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}
-                    </label>
-                    {{ field }}
-                    {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
-                    {% for err in field.errors %}<div class="text-danger">{{ err }}</div>{% endfor %}
+            {% if not reg_form %}
+            <section class="cx-stage cx-stage-solo">
+                <div class="cx-stage-head">
+                    <div>
+                        <h2>External Examiner Registration</h2>
+                        <p>Select a semester form to continue</p>
+                    </div>
+                    <span class="cx-badge"><i class="bi bi-shield-lock-fill"></i> Official LJ form</span>
                 </div>
-                {% endif %}
-                {% endfor %}
-
-                <div class="ext-section-title"><i class="bi bi-bank"></i> Bank Details</div>
-                {% for field in form %}
-                {% if field.name in 'bank_account_number,bank_name,ifsc_code,bank_branch,address' %}
-                <div class="ext-field-group">
-                    <label for="{{ field.id_for_label }}">
-                        {{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}
-                    </label>
-                    {{ field }}
-                    {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
-                    {% for err in field.errors %}<div class="text-danger">{{ err }}</div>{% endfor %}
+                <div class="cx-stage-body">
+                    <div class="cx-picker">
+                        {% for f in active_forms %}
+                        <a href="{% url 'portal:become_external_form' f.pk %}" class="cx-picker-card">
+                            <span class="tag"><i class="bi bi-calendar3"></i> {{ f.semester.academic_year }}</span>
+                            <h3>{{ f.title }}</h3>
+                            <p>{{ f.semester.name }}</p>
+                        </a>
+                        {% empty %}
+                        <div class="cx-empty">
+                            <i class="bi bi-calendar-x"></i>
+                            <p>No external registration forms are open at this moment. Please check again later or contact the institute.</p>
+                            <a href="{% url 'portal:home' %}" class="cx-btn-ghost" style="display:inline-flex;background:#0d2f4f;border:none;">Back to Sign In</a>
+                        </div>
+                        {% endfor %}
+                    </div>
                 </div>
-                {% endif %}
-                {% endfor %}
+            </section>
 
-                <div class="ext-section-title"><i class="bi bi-cash-coin"></i> Travel &amp; Food</div>
-                {% for field in form %}
-                {% if field.name in 'ta_km_one_way,ta_amount,food_preference' %}
-                <div class="ext-field-group">
-                    <label for="{{ field.id_for_label }}">
-                        {{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}
-                    </label>
-                    {{ field }}
-                    {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
-                    {% for err in field.errors %}<div class="text-danger">{{ err }}</div>{% endfor %}
+            {% else %}
+            <section class="cx-stage cx-stage-solo">
+                <div class="cx-stage-head">
+                    <div>
+                        <h2>{% if is_returning %}Confirm Your Profile{% else %}{{ reg_form.title }}{% endif %}</h2>
+                        <p>{{ reg_form.semester.name }} · {{ reg_form.semester.academic_year }}
+                            {% if is_returning %} · Returning examiner — details prefilled{% endif %}
+                        </p>
+                    </div>
+                    <span class="cx-badge">
+                        {% if is_returning %}<i class="bi bi-shield-check"></i> Verified profile
+                        {% else %}<i class="bi bi-patch-check-fill"></i> New registration{% endif %}
+                    </span>
                 </div>
-                {% endif %}
-                {% endfor %}
+                <div class="cx-stage-body">
+                    {% if is_returning %}
+                    <div class="cx-desc" style="display:flex;gap:1rem;align-items:flex-start;">
+                        {% if photograph_url %}
+                        <img src="{{ photograph_url }}" alt="Photo" style="width:72px;height:90px;object-fit:cover;border-radius:8px;border:2px solid #cfe8e4;">
+                        {% endif %}
+                        <div>
+                            <strong>Profile loaded from LJ External History.</strong>
+                            Review every field, update what changed, then submit.
+                            This creates a <em>new response</em> for {{ reg_form.semester.name }} while keeping your permanent record updated.
+                        </div>
+                    </div>
+                    {% elif reg_form.description %}
+                    <p class="cx-desc">{{ reg_form.description }}</p>
+                    {% endif %}
 
-                {% for field in form %}
-                {% if field.name not in 'sr_no,email_address,examiner_name_bank,available_date,photograph,qualification,organization,designation,experience,email,contact_no,bank_account_number,bank_name,ifsc_code,bank_branch,address,ta_km_one_way,ta_amount,food_preference' %}
-                <div class="ext-field-group">
-                    <label for="{{ field.id_for_label }}">
-                        {{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}
-                    </label>
-                    {{ field }}
-                    {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
-                    {% for err in field.errors %}<div class="text-danger">{{ err }}</div>{% endfor %}
+                    <form method="post" enctype="multipart/form-data" novalidate>
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="submit_registration">
+
+                        {% if personal_fields %}
+                        <div class="cx-section">
+                            <div class="cx-section-head">
+                                <div class="cx-section-ico s1"><i class="bi bi-person-vcard"></i></div>
+                                <div>
+                                    <h3>Personal &amp; Professional Details</h3>
+                                    <span>Use the name exactly as per your bank account</span>
+                                </div>
+                            </div>
+                            <div class="cx-grid">
+                                {% for field in personal_fields %}
+                                <div class="cx-field{% if field.name in full_width_keys %} cx-field-full{% endif %}">
+                                    <label for="{{ field.id_for_label }}">
+                                        {{ field.label }}{% if field.field.required %} <span class="cx-req">*</span>{% endif %}
+                                    </label>
+                                    {{ field }}
+                                    {% if field.help_text %}<div class="cx-help">{{ field.help_text }}</div>{% endif %}
+                                    {% for err in field.errors %}<div class="cx-error">{{ err }}</div>{% endfor %}
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+
+                        {% if bank_fields %}
+                        <div class="cx-section">
+                            <div class="cx-section-head">
+                                <div class="cx-section-ico s2"><i class="bi bi-bank2"></i></div>
+                                <div>
+                                    <h3>Bank Details for Remittance</h3>
+                                    <span>Required for examination remuneration processing</span>
+                                </div>
+                            </div>
+                            <div class="cx-grid">
+                                {% for field in bank_fields %}
+                                <div class="cx-field{% if field.name in full_width_keys %} cx-field-full{% endif %}">
+                                    <label for="{{ field.id_for_label }}">
+                                        {{ field.label }}{% if field.field.required %} <span class="cx-req">*</span>{% endif %}
+                                    </label>
+                                    {{ field }}
+                                    {% if field.help_text %}<div class="cx-help">{{ field.help_text }}</div>{% endif %}
+                                    {% for err in field.errors %}<div class="cx-error">{{ err }}</div>{% endfor %}
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+
+                        {% if travel_fields %}
+                        <div class="cx-section">
+                            <div class="cx-section-head">
+                                <div class="cx-section-ico s3"><i class="bi bi-geo-alt-fill"></i></div>
+                                <div>
+                                    <h3>Travel Allowance &amp; Food</h3>
+                                    <span>TA amount auto-calculates at ₹8 per KM (one way)</span>
+                                </div>
+                            </div>
+                            <div class="cx-grid">
+                                {% for field in travel_fields %}
+                                <div class="cx-field">
+                                    <label for="{{ field.id_for_label }}">
+                                        {{ field.label }}{% if field.field.required %} <span class="cx-req">*</span>{% endif %}
+                                    </label>
+                                    {{ field }}
+                                    {% if field.help_text %}<div class="cx-help">{{ field.help_text }}</div>{% endif %}
+                                    {% for err in field.errors %}<div class="cx-error">{{ err }}</div>{% endfor %}
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+
+                        {% if other_fields %}
+                        <div class="cx-section">
+                            <div class="cx-section-head">
+                                <div class="cx-section-ico s4"><i class="bi bi-ui-checks-grid"></i></div>
+                                <div>
+                                    <h3>Additional Information</h3>
+                                    <span>Extra fields configured by the institute</span>
+                                </div>
+                            </div>
+                            <div class="cx-grid">
+                                {% for field in other_fields %}
+                                <div class="cx-field cx-field-full">
+                                    <label for="{{ field.id_for_label }}">
+                                        {{ field.label }}{% if field.field.required %} <span class="cx-req">*</span>{% endif %}
+                                    </label>
+                                    {{ field }}
+                                    {% if field.help_text %}<div class="cx-help">{{ field.help_text }}</div>{% endif %}
+                                    {% for err in field.errors %}<div class="cx-error">{{ err }}</div>{% endfor %}
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+
+                        <div class="cx-actions">
+                            <a href="#" class="cx-link-back" onclick="document.getElementById('resetExtFormPost').submit(); return false;">
+                                <i class="bi bi-arrow-left"></i> Start over
+                            </a>
+                            <button type="submit" class="cx-btn-submit">
+                                <i class="bi bi-send-check-fill"></i>
+                                {% if is_returning %}Save &amp; Submit Updated Registration{% else %}Submit Registration{% endif %}
+                            </button>
+                        </div>
+                    </form>
+                    <form method="post" action="{% url 'portal:become_external_form' reg_form.pk %}" id="resetExtFormPost" class="d-none">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="reset">
+                    </form>
                 </div>
-                {% endif %}
-                {% endfor %}
-
-                <button type="submit" class="ext-submit-btn">
-                    Submit Registration
-                </button>
-            </form>
-        </div>
+            </section>
+            {% endif %}
+        </main>
     </div>
-    <p class="text-center mt-3 mb-0">
-        <a href="{% url 'portal:become_external' %}" class="pub-link-gold"><i class="bi bi-arrow-left"></i> Choose different semester</a>
-    </p>
-    {% endif %}
 </div>
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
 (function () {

@@ -1,0 +1,86 @@
+{% extends 'portal/base.html' %}
+{% block title %}History of External{% endblock %}
+{% block content %}
+
+{% include 'portal/includes/section_header.html' with icon='clock-history' title='History of External' subtitle='Permanently stored verified external examiner profiles' %}
+
+<div class="filter-bar mb-3 flex-wrap gap-2 align-items-center">
+    <form method="get" class="d-flex align-items-center gap-2 flex-grow-1">
+        <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" style="max-width:320px;"
+               placeholder="Search name, email, college, subject…">
+        <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-search"></i> Search</button>
+        {% if q %}<a href="{% url 'portal:external_history_list' %}" class="btn btn-sm btn-outline-secondary">Clear</a>{% endif %}
+    </form>
+    <form method="post" class="ms-auto">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="sync_verified">
+        <button type="submit" class="btn btn-sm btn-outline-primary"
+                onclick="return confirm('Sync all currently verified responses into History?');">
+            <i class="bi bi-arrow-repeat"></i> Sync Verified Responses
+        </button>
+    </form>
+</div>
+
+<div class="portal-card">
+    <div class="portal-card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-people"></i> Verified Externals</span>
+        <span class="small opacity-75">{{ profiles|length }} profile{{ profiles|length|pluralize }}</span>
+    </div>
+    <div class="portal-card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-custom table-hover mb-0 align-middle">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Photo</th>
+                        <th>Examiner</th>
+                        <th>Email</th>
+                        <th>Organization</th>
+                        <th>Subject</th>
+                        <th>Verified</th>
+                        <th>Times</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for p in profiles %}
+                    <tr>
+                        <td>{{ forloop.counter }}</td>
+                        <td>
+                            {% if p.photograph_url %}
+                            <img src="{{ p.photograph_url }}" alt="" style="width:40px;height:50px;object-fit:cover;border-radius:4px;border:1px solid #e2e8f0;">
+                            {% else %}
+                            <div class="rounded bg-secondary text-white d-inline-flex align-items-center justify-content-center fw-bold" style="width:40px;height:50px;">{{ p.display_name|first|upper }}</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="fw-semibold">{{ p.display_name }}</div>
+                            {% if p.display_designation %}<div class="small text-muted">{{ p.display_designation }}</div>{% endif %}
+                        </td>
+                        <td class="small">{{ p.email }}</td>
+                        <td>{{ p.display_college|default:"—" }}</td>
+                        <td>{% if p.display_subject %}<span class="badge bg-primary">{{ p.display_subject }}</span>{% else %}—{% endif %}</td>
+                        <td class="small text-muted">
+                            {% if p.last_verified_at %}{{ p.last_verified_at|date:"d M Y" }}{% else %}—{% endif %}
+                        </td>
+                        <td><span class="badge bg-secondary">{{ p.times_registered }}</span></td>
+                        <td>
+                            <a href="{% url 'portal:external_history_detail' p.pk %}" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-eye"></i> Profile
+                            </a>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="9" class="text-center text-muted py-4">
+                            No permanent external profiles yet. When examiners verify My Profile, they appear here.
+                            Or use <strong>Sync Verified Responses</strong>.
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -28,6 +28,18 @@ class LoginForm(AuthenticationForm):
         })
     )
 
+    def confirm_login_allowed(self, user):
+        super().confirm_login_allowed(user)
+        from .semester_access import (
+            inactive_semester_login_message,
+            is_portal_user_blocked_by_inactive_semester,
+        )
+        if is_portal_user_blocked_by_inactive_semester(user):
+            raise forms.ValidationError(
+                inactive_semester_login_message(user),
+                code='inactive_semester',
+            )
+
 
 class ChangePasswordForm(forms.Form):
     username = forms.CharField(
@@ -276,11 +288,13 @@ class FacultyDutyAssignmentForm(forms.Form):
         label='Other Internal Faculty Name',
     )
     external_faculty_name = forms.CharField(
+        required=False,
         widget=forms.TextInput(attrs={
             'class': 'form-control text-uppercase',
-            'placeholder': 'Enter external faculty name',
+            'placeholder': 'Enter outside external faculty name',
+            'id': 'id_ipe_external_name',
         }),
-        label='External Faculty Name',
+        label='External Faculty Name (Outside)',
     )
     external_email = forms.EmailField(
         required=False,
@@ -289,7 +303,13 @@ class FacultyDutyAssignmentForm(forms.Form):
             'placeholder': 'external@example.com',
             'id': 'id_ipe_external_email',
         }),
-        label='Email ID (External)',
+        label='Email ID (External — Outside)',
+    )
+    external_in_college = forms.ChoiceField(
+        required=False,
+        choices=[],
+        widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_ipe_external_in_college'}),
+        label='External Faculty Name (Already in College)',
     )
     batch = forms.ChoiceField(choices=[], widget=forms.Select(attrs={'class': 'form-select'}))
     duty_date = forms.DateField(widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}))
@@ -323,6 +343,29 @@ class FacultyDutyAssignmentForm(forms.Form):
             self.add_error('internal_faculty_other', 'Enter the internal faculty name.')
         elif not internal:
             self.add_error('internal_faculty', 'Select internal faculty.')
+
+        outside = cleaned.get('external_faculty_name') or ''
+        in_college = cleaned.get('external_in_college') or ''
+        if outside and in_college:
+            self.add_error(
+                'external_in_college',
+                'Fill either Outside external OR Already in College — not both.',
+            )
+        elif not outside and not in_college:
+            self.add_error(
+                'external_faculty_name',
+                'Enter Outside external name, or select Already in College faculty.',
+            )
+            self.add_error(
+                'external_in_college',
+                'Select a college faculty, or enter Outside external name.',
+            )
+        elif outside and not (cleaned.get('external_email') or ''):
+            # Email strongly recommended for login username — warn as error so generate works
+            self.add_error(
+                'external_email',
+                'Email is required for outside external (used as login username).',
+            )
         return cleaned
 
 
@@ -356,9 +399,25 @@ class GPDutyAssignmentForm(forms.Form):
         required=False,
         widget=forms.TextInput(attrs={
             'class': 'form-control',
-            'placeholder': 'External examiner name',
+            'placeholder': 'Outside external examiner name',
+            'id': 'id_gp_external_name',
         }),
-        label='External Faculty Name',
+        label='External Faculty Name (Outside)',
+    )
+    external_email = forms.EmailField(
+        required=False,
+        widget=forms.EmailInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'external@example.com',
+            'id': 'id_gp_external_email',
+        }),
+        label='Email ID (External — Outside)',
+    )
+    external_in_college = forms.ChoiceField(
+        required=False,
+        choices=[],
+        widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_gp_external_in_college'}),
+        label='External Faculty Name (Already in College)',
     )
     duty_date = forms.DateField(
         widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
@@ -376,16 +435,39 @@ class GPDutyAssignmentForm(forms.Form):
     def clean_external_faculty_name(self):
         return (self.cleaned_data.get('external_faculty_name') or '').strip()
 
+    def clean_external_email(self):
+        return (self.cleaned_data.get('external_email') or '').strip().lower()
+
     def clean(self):
         cleaned = super().clean()
         internal = cleaned.get('internal_faculty')
         other = cleaned.get('internal_faculty_other', '')
         if internal == 'OTHER' and not other:
             self.add_error('internal_faculty_other', 'Enter the internal faculty name.')
-        if internal and internal != 'OTHER' and not other:
-            pass
         elif internal != 'OTHER' and not internal:
             self.add_error('internal_faculty', 'Select internal faculty.')
+
+        outside = cleaned.get('external_faculty_name') or ''
+        in_college = cleaned.get('external_in_college') or ''
+        if outside and in_college:
+            self.add_error(
+                'external_in_college',
+                'Fill either Outside external OR Already in College — not both.',
+            )
+        elif not outside and not in_college:
+            self.add_error(
+                'external_faculty_name',
+                'Enter Outside external name, or select Already in College faculty.',
+            )
+            self.add_error(
+                'external_in_college',
+                'Select a college faculty, or enter Outside external name.',
+            )
+        elif outside and not (cleaned.get('external_email') or ''):
+            self.add_error(
+                'external_email',
+                'Email is required for outside external (used as login username).',
+            )
         return cleaned
 
 
@@ -683,6 +765,7 @@ class ExternalRegistrationFieldForm(forms.ModelForm):
 class IPEInvitationCreateForm(forms.Form):
     excel_file = forms.FileField(
         label='Excel — External Faculty List',
+        required=False,
         widget=forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': '.xlsx,.xls'}),
         help_text='Columns: Name, Designation, College Name, City/State, Email',
     )

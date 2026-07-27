@@ -118,12 +118,15 @@
                         {% if d.marks_locked %}
                         <span class="badge bg-secondary ms-1"><i class="bi bi-lock-fill me-1"></i>Locked</span>
                         {% endif %}
+                        {% if d.final_locked %}
+                        <span class="badge bg-dark ms-1"><i class="bi bi-shield-lock-fill me-1"></i>Final Lock</span>
+                        {% endif %}
                     </td>
                     <td class="small text-muted">
                         {% if d.marks_saved_at %}{{ d.marks_saved_at|date:"d M Y, h:i A" }}{% else %}—{% endif %}
                     </td>
                     <td class="small text-muted">
-                        {% if d.marks_locked_at %}{{ d.marks_locked_at|date:"d M Y, h:i A" }}{% else %}—{% endif %}
+                        {% if d.final_locked_at %}{{ d.final_locked_at|date:"d M Y, h:i A" }}{% elif d.marks_locked_at %}{{ d.marks_locked_at|date:"d M Y, h:i A" }}{% else %}—{% endif %}
                     </td>
                     <td>
                         <a href="{% url 'portal:admin_marks_entry_view' d.pk %}" class="btn btn-sm {% if row.can_edit %}btn-primary-custom{% else %}btn-accent{% endif %}">
@@ -160,12 +163,15 @@
                         {% if g.marks_locked %}
                         <span class="badge bg-secondary ms-1"><i class="bi bi-lock-fill me-1"></i>Locked</span>
                         {% endif %}
+                        {% if g.final_locked %}
+                        <span class="badge bg-dark ms-1"><i class="bi bi-shield-lock-fill me-1"></i>Final Lock</span>
+                        {% endif %}
                     </td>
                     <td class="small text-muted">
                         {% if g.marks_saved_at %}{{ g.marks_saved_at|date:"d M Y, h:i A" }}{% else %}—{% endif %}
                     </td>
                     <td class="small text-muted">
-                        {% if g.marks_locked_at %}{{ g.marks_locked_at|date:"d M Y, h:i A" }}{% else %}—{% endif %}
+                        {% if g.final_locked_at %}{{ g.final_locked_at|date:"d M Y, h:i A" }}{% elif g.marks_locked_at %}{{ g.marks_locked_at|date:"d M Y, h:i A" }}{% else %}—{% endif %}
                     </td>
                     <td>
                         <a href="{% url 'portal:admin_marks_entry_gp_view' g.pk %}" class="btn btn-sm {% if row.can_edit %}btn-primary-custom{% else %}btn-accent{% endif %}">
@@ -192,6 +198,40 @@
                 </tbody>
             </table>
         </div>
+        {% if can_final_lock %}
+        <div class="p-3 border-top bg-light d-flex flex-wrap align-items-center gap-3">
+            {% if all_locked %}
+            <span class="badge bg-dark"><i class="bi bi-shield-lock-fill me-1"></i>Final Lock applied</span>
+            <span class="small text-muted">External faculty no longer see these in Marks Entry.</span>
+            {% endif %}
+            <form method="post" class="d-flex flex-wrap align-items-center gap-2"
+                  onsubmit="return confirm('Save and Final Lock all listed {{ exam_type }} duties for this subject?\n\nExternal faculty will no longer see these duties in Marks Entry (including View). Other subjects / exam types stay visible.');">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="final_lock">
+                <input type="hidden" name="exam_type" value="{{ exam_type }}">
+                <input type="hidden" name="subject" value="{{ selected_subject }}">
+                {% if department %}<input type="hidden" name="department_id" value="{{ department.pk }}">{% endif %}
+                <button type="submit" class="btn btn-success"{% if all_locked %} disabled{% endif %}>
+                    <i class="bi bi-lock-fill"></i> Save and Final Lock
+                </button>
+                <span class="small text-muted">
+                    {% if all_locked %}
+                    Already final-locked for this exam &amp; subject.
+                    {% else %}
+                    Locks all {{ exam_type }} duties for the selected subject. External examiners lose Marks Entry access for this exam + subject only.
+                    {% endif %}
+                </span>
+            </form>
+        </div>
+        {% elif department and exam_type and selected_subject and not duty_rows %}
+        <div class="p-3 border-top small text-muted">
+            No duties to lock for this exam &amp; subject.
+        </div>
+        {% elif department %}
+        <div class="p-3 border-top small text-muted">
+            Select both <strong>Exam</strong> (IPE or GP) and a <strong>Subject</strong> to enable <strong>Save and Final Lock</strong>.
+        </div>
+        {% endif %}
     </div>
 </div>
 {% endif %}

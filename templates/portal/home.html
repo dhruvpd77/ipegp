@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}Sign In{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/login.css' %}?v=17">
+<link rel="stylesheet" href="{% static 'css/login.css' %}?v=18">
 {% endblock %}
 {% block public_content %}
 <div class="login-page">
@@ -90,6 +90,9 @@
                 <div class="login-form-links">
                     <a href="{% url 'portal:change_password' %}" class="login-link-pw">
                         <i class="bi bi-key-fill"></i> Change Password
+                    </a>
+                    <a href="{% url 'portal:become_external' %}" class="login-link-ext">
+                        <i class="bi bi-person-plus-fill"></i> Become an External Examiner
                     </a>
                 </div>
                 <p class="login-mobile-footer">LJ Institute of Engineering &amp; Technology, Ahmedabad</p>

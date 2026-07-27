@@ -169,7 +169,13 @@ FLAT_HEADER_ALIASES = {
     'internal': {'internal faculty', 'internal', 'internal name', 'internal examiner'},
     'external': {
         'external faculty name', 'external faculty', 'external', 'external name',
-        'external examiner',
+        'external examiner', 'external faculty name (outside)', 'outside external',
+    },
+    'external_in_college': {
+        'external faculty name (already in college)',
+        'external faculty (already in college)',
+        'already in college', 'in college external', 'college external faculty',
+        'external faculty in college', 'external (in college)',
     },
     'batch': {'batch', 'div', 'division'},
     'duty_date': {'duty date', 'date', 'exam date'},
@@ -243,6 +249,7 @@ def _parse_flat_schedule(ws):
             'room_no': _norm(cell('room_no')),
             'internal': _norm(cell('internal')),
             'external': _norm(cell('external')),
+            'external_in_college': _norm(cell('external_in_college')),
             'email': _norm(cell('email')).lower(),
         })
     return rows, warnings
@@ -305,6 +312,7 @@ def _parse_block_schedule(ws):
                 'room_no': _norm(ws.cell(r, block['room_col']).value),
                 'internal': _norm(ws.cell(r, block['internal_col']).value),
                 'external': _norm(ws.cell(r, block['external_col']).value),
+                'external_in_college': '',
                 'email': '',
             })
     return rows, warnings
@@ -322,7 +330,8 @@ def parse_duty_schedule(file_path):
     if not rows and not warnings:
         warnings.append(
             'No duty rows found. Use columns: subject, internal faculty, '
-            'External Faculty Name, Batch, Duty Date, Time Slot, Email id'
+            'External Faculty Name (or External Faculty Name (already in college)), '
+            'Batch, Duty Date, Time Slot, Email id'
         )
     return rows, warnings
 
@@ -374,17 +383,36 @@ def import_duty_schedule(department, uploaded_file, uploaded_by, replace_existin
 
         for role_key, identifier, as_external in (
             ('INTERNAL', row['internal'], False),
-            ('EXTERNAL', row['external'], True),
+            ('EXTERNAL', row.get('external_in_college') or row['external'], None),
         ):
             if not identifier:
                 continue
-            faculty, match_type = resolve_faculty(
-                department,
-                identifier,
-                as_external=as_external,
-                create_external=as_external,
-                email=row.get('email', '') if as_external else '',
-            )
+            # Outside external → create as is_external; in-college → match college faculty
+            if role_key == 'EXTERNAL':
+                use_in_college = bool(row.get('external_in_college'))
+                faculty, match_type = resolve_faculty(
+                    department,
+                    identifier,
+                    as_external=not use_in_college,
+                    create_external=not use_in_college,
+                    email=row.get('email', '') if not use_in_college else '',
+                )
+                if use_in_college and not faculty:
+                    # Try match among all dept faculty (including already external)
+                    faculty, match_type = resolve_faculty(
+                        department,
+                        identifier,
+                        as_external=False,
+                        create_external=False,
+                    )
+            else:
+                faculty, match_type = resolve_faculty(
+                    department,
+                    identifier,
+                    as_external=False,
+                    create_external=False,
+                    email='',
+                )
             if not faculty:
                 summary['warnings'].append(
                     f"{role_key} faculty not found: {identifier} "
@@ -395,7 +423,7 @@ def import_duty_schedule(department, uploaded_file, uploaded_by, replace_existin
 
             if match_type == 'created_external':
                 summary['external_created'] += 1
-            elif as_external and match_type and match_type.startswith('matched'):
+            elif role_key == 'EXTERNAL' and match_type and match_type.startswith('matched'):
                 summary['external_matched'] += 1
 
             defaults = {

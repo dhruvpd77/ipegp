@@ -2,65 +2,243 @@
 {% block title %}External Examiner Responses{% endblock %}
 {% block content %}
 
-{% include 'portal/includes/section_header.html' with icon='inbox' title='External Examiner Responses' subtitle='Registrations submitted via Become External form' %}
+{% include 'portal/includes/section_header.html' with icon='inbox' title='External Examiner Responses' subtitle='Online Become External form, or upload Excel for examiners who did not register online' %}
 
-<div class="filter-bar mb-4 flex-wrap">
+<div class="filter-bar mb-3 flex-wrap gap-2 align-items-center">
     <form method="get" class="d-flex align-items-center gap-2">
-        <label class="fw-semibold small">Form:</label>
-        <select name="form" class="form-select form-select-sm" style="min-width:200px;" onchange="this.form.submit()">
+        <label class="fw-semibold small mb-0">Form:</label>
+        <select name="form" class="form-select form-select-sm" style="min-width:220px;" onchange="this.form.submit()">
             <option value="">All Forms</option>
             {% for f in registration_forms %}
             <option value="{{ f.pk }}" {% if form_filter == f.pk|stringformat:"s" %}selected{% endif %}>{{ f.title }} ({{ f.semester.name }})</option>
             {% endfor %}
         </select>
     </form>
-    {% if semester %}
-    <span class="badge bg-primary ms-auto">{{ semester.name }}</span>
-    {% endif %}
+    <form method="post" class="ms-auto">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="download_accepted_excel">
+        {% if form_filter %}<input type="hidden" name="form" value="{{ form_filter }}">{% endif %}
+        <button type="submit" class="btn btn-sm btn-success" {% if not accepted_count %}disabled{% endif %}>
+            <i class="bi bi-file-earmark-excel"></i> Download Accepted Excel
+            {% if accepted_count %}<span class="badge bg-light text-dark ms-1">{{ accepted_count }}</span>{% endif %}
+        </button>
+    </form>
 </div>
 
-<div class="portal-card">
-    <div class="portal-card-header d-flex justify-content-between">
-        <span><i class="bi bi-people"></i> Submissions</span>
-        <span class="badge bg-primary">{{ submissions.count }}</span>
-    </div>
-    <div class="portal-card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-custom table-hover mb-0">
-                <thead>
-                    <tr>
-                        <th>#</th>
-                        <th>Examiner Name</th>
-                        <th>Email</th>
-                        <th>Contact</th>
-                        <th>Organization</th>
-                        <th>Semester</th>
-                        <th>Submitted</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                {% for s in submissions %}
-                <tr>
-                    <td>{{ s.field_data.sr_no|default:s.pk }}</td>
-                    <td class="fw-semibold">{{ s.field_data.examiner_name_bank|default:"—" }}</td>
-                    <td>{{ s.field_data.email|default:s.field_data.email_address|default:"—" }}</td>
-                    <td>{{ s.field_data.contact_no|default:"—" }}</td>
-                    <td>{{ s.field_data.organization|default:"—" }}</td>
-                    <td>{{ s.form.semester.name }}</td>
-                    <td class="small text-muted">{{ s.submitted_at|date:"d M Y, H:i" }}</td>
-                    <td>
-                        <a href="{% url 'portal:external_submission_detail' s.pk %}" class="btn btn-sm btn-primary-custom">
-                            <i class="bi bi-eye"></i> View
-                        </a>
-                    </td>
-                </tr>
-                {% empty %}
-                <tr><td colspan="8" class="text-center text-muted py-4">No external examiner registrations yet.</td></tr>
-                {% endfor %}
-                </tbody>
-            </table>
-        </div>
+<div class="portal-card mb-4">
+    <div class="portal-card-header"><i class="bi bi-upload"></i> Upload Excel (for examiners who did not fill the online form)</div>
+    <div class="portal-card-body">
+        <p class="small text-muted mb-3">
+            Upload a Google Form / Excel responses file with columns:
+            <strong>Email Address</strong>, <strong>Examiner Name As per Bank Account</strong>,
+            <strong>Date</strong>, <strong>Institute</strong>, <strong>Semester</strong>, <strong>Subject</strong>,
+            Bank Account Number, Bank Name, IFSC, TA in KM, Bank Branch, Qualification, Designation,
+            Experience, Email, Contact No, Address, Food (Reg/Jain).
+            <strong>Email Address is unique</strong> — same Email Address updates the existing response;
+            a different Email Address creates a new entry (even if the name is the same).
+            Photo is not required in Excel — examiners can upload their recent/profile photo later on <strong>My Profile</strong>.
+        </p>
+        <form method="post" enctype="multipart/form-data" class="row g-2 align-items-end">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="upload_responses_excel">
+            {% if form_filter %}<input type="hidden" name="form" value="{{ form_filter }}">{% endif %}
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold mb-1">Import into form</label>
+                <select name="target_form" class="form-select form-select-sm" required>
+                    {% for f in registration_forms %}
+                    <option value="{{ f.pk }}" {% if form_filter == f.pk|stringformat:"s" %}selected{% endif %}>{{ f.title }} ({{ f.semester.name }})</option>
+                    {% empty %}
+                    <option value="">No forms available</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold mb-1">Excel file</label>
+                <input type="file" name="responses_excel" class="form-control form-control-sm" accept=".xlsx,.xls" required>
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-sm btn-primary-custom w-100" {% if not registration_forms %}disabled{% endif %}>
+                    <i class="bi bi-cloud-upload"></i> Upload &amp; Extract
+                </button>
+            </div>
+        </form>
     </div>
 </div>
+
+<form method="post" id="bulkAcceptForm">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="accept_selected">
+    {% if form_filter %}<input type="hidden" name="form" value="{{ form_filter }}">{% endif %}
+
+    <div class="portal-card">
+        <div class="portal-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span><i class="bi bi-people"></i> Submissions</span>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="small opacity-75">{{ submissions.count }} total · {{ accepted_count }} accepted</span>
+                <button type="submit" class="btn btn-sm btn-success"
+                        onclick="return document.querySelectorAll('.sub-check:checked').length > 0 || (alert('Select at least one response.'), false);">
+                    <i class="bi bi-check2-all"></i> Accept Selected
+                </button>
+            </div>
+        </div>
+        <div class="portal-card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-custom table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th style="width:40px;">
+                                <input type="checkbox" class="form-check-input" id="selectAllSubs" title="Select all">
+                            </th>
+                            <th>#</th>
+                            <th>Examiner Name</th>
+                            <th>Email Address</th>
+                            <th>Contact</th>
+                            <th>Organization</th>
+                            <th>Subject</th>
+                            <th>Status</th>
+                            <th>Submitted</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for s in submissions %}
+                    <tr>
+                        <td>
+                            {% if not s.is_accepted %}
+                            <input type="checkbox" class="form-check-input sub-check" name="submission_ids" value="{{ s.pk }}">
+                            {% else %}
+                            <input type="checkbox" class="form-check-input" disabled title="Already accepted">
+                            {% endif %}
+                        </td>
+                        <td>{{ s.field_data.sr_no|default:s.pk }}</td>
+                        <td class="fw-semibold">
+                            {{ s.display_name }}
+                            {% if s.field_data.import_source == 'excel' %}
+                            <span class="badge bg-light text-dark border ms-1" title="Imported from Excel">Excel</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ s.field_data.email_address|default:s.display_email|default:"—" }}</td>
+                        <td>{{ s.display_contact|default:"—" }}</td>
+                        <td>{{ s.display_college|default:"—" }}</td>
+                        <td>{{ s.display_subject|default:"—" }}</td>
+                        <td>
+                            {% if s.is_accepted %}
+                            <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Accepted</span>
+                            {% else %}
+                            <span class="badge bg-secondary">Pending</span>
+                            {% endif %}
+                            {% if s.is_verified %}
+                            <div class="mt-1">
+                                <span class="badge bg-primary"><i class="bi bi-shield-check me-1"></i>Verified</span>
+                                <div class="small text-muted">{{ s.verified_at|date:"d M Y, H:i" }}</div>
+                            </div>
+                            {% endif %}
+                        </td>
+                        <td class="small text-muted">{{ s.submitted_at|date:"d M Y, H:i" }}</td>
+                        <td class="text-nowrap">
+                            <a href="{% url 'portal:external_submission_detail' s.pk %}" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-eye"></i> View
+                            </a>
+                            {% if s.is_accepted %}
+                            <button type="button" class="btn btn-sm btn-outline-secondary btn-unaccept-one" data-id="{{ s.pk }}">Unaccept</button>
+                            {% else %}
+                            <button type="button" class="btn btn-sm btn-success btn-accept-one" data-id="{{ s.pk }}">
+                                <i class="bi bi-check2"></i> Accept
+                            </button>
+                            {% endif %}
+                            {% if s.is_verified %}
+                            <button type="button" class="btn btn-sm btn-outline-primary btn-unverify-one" data-id="{{ s.pk }}" data-name="{{ s.display_name|escape }}">
+                                <i class="bi bi-shield-x"></i> Unverify
+                            </button>
+                            {% endif %}
+                            <button type="button" class="btn btn-sm btn-outline-danger btn-delete-one" data-id="{{ s.pk }}" data-name="{{ s.display_name|escape }}">
+                                <i class="bi bi-trash"></i> Delete
+                            </button>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="10" class="text-center text-muted py-4">No external examiner registrations yet. Use Become External form or Upload Excel.</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</form>
+
+{# Separate tiny forms for single accept/unaccept/delete to avoid nested form issues #}
+{% for s in submissions %}
+{% if not s.is_accepted %}
+<form method="post" id="accept-one-{{ s.pk }}" class="d-none">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="accept">
+    <input type="hidden" name="submission_id" value="{{ s.pk }}">
+    {% if form_filter %}<input type="hidden" name="form" value="{{ form_filter }}">{% endif %}
+</form>
+{% else %}
+<form method="post" id="unaccept-one-{{ s.pk }}" class="d-none">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="unaccept">
+    <input type="hidden" name="submission_id" value="{{ s.pk }}">
+    {% if form_filter %}<input type="hidden" name="form" value="{{ form_filter }}">{% endif %}
+</form>
+{% endif %}
+<form method="post" id="delete-one-{{ s.pk }}" class="d-none">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="delete">
+    <input type="hidden" name="submission_id" value="{{ s.pk }}">
+    {% if form_filter %}<input type="hidden" name="form" value="{{ form_filter }}">{% endif %}
+</form>
+{% if s.is_verified %}
+<form method="post" id="unverify-one-{{ s.pk }}" class="d-none">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="unverify">
+    <input type="hidden" name="submission_id" value="{{ s.pk }}">
+    {% if form_filter %}<input type="hidden" name="form" value="{{ form_filter }}">{% endif %}
+</form>
+{% endif %}
+{% endfor %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const selectAll = document.getElementById('selectAllSubs');
+    if (selectAll) {
+        selectAll.addEventListener('change', function () {
+            document.querySelectorAll('.sub-check').forEach(function (cb) {
+                cb.checked = selectAll.checked;
+            });
+        });
+    }
+    document.querySelectorAll('.btn-accept-one').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const f = document.getElementById('accept-one-' + btn.getAttribute('data-id'));
+            if (f) f.submit();
+        });
+    });
+    document.querySelectorAll('.btn-unaccept-one').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const f = document.getElementById('unaccept-one-' + btn.getAttribute('data-id'));
+            if (f) f.submit();
+        });
+    });
+    document.querySelectorAll('.btn-delete-one').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const name = btn.getAttribute('data-name') || 'this response';
+            if (!confirm('Delete "' + name + '" permanently? This cannot be undone.')) return;
+            const f = document.getElementById('delete-one-' + btn.getAttribute('data-id'));
+            if (f) f.submit();
+        });
+    });
+    document.querySelectorAll('.btn-unverify-one').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const name = btn.getAttribute('data-name') || 'this examiner';
+            if (!confirm('Unverify "' + name + '"? They will need to verify again from My Profile.')) return;
+            const f = document.getElementById('unverify-one-' + btn.getAttribute('data-id'));
+            if (f) f.submit();
+        });
+    });
+})();
+</script>
 {% endblock %}

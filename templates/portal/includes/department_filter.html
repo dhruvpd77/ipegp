@@ -9,6 +9,8 @@
     </select>
     {% if batch_filter %}<input type="hidden" name="batch" value="{{ batch_filter }}">{% endif %}
     {% if selected_subject %}<input type="hidden" name="subject" value="{{ selected_subject }}">{% endif %}
+    {% if subject_id %}<input type="hidden" name="subject" value="{{ subject_id }}">{% endif %}
+    {% if exam_type %}<input type="hidden" name="exam_type" value="{{ exam_type }}">{% endif %}
     {% if status_filter %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
     {% if search %}<input type="hidden" name="q" value="{{ search }}">{% endif %}
 </form>

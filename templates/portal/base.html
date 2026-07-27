@@ -46,14 +46,16 @@
                 <a href="{% url 'portal:marksheet_templates' %}" class="sidebar-link {% if request.resolver_match.url_name == 'marksheet_templates' %}active{% endif %}"><i class="bi bi-file-earmark-bar-graph"></i> Marksheet Templates</a>
                 <a href="{% url 'portal:final_marksheet_download' %}" class="sidebar-link {% if request.resolver_match.url_name == 'final_marksheet_download' %}active{% endif %}"><i class="bi bi-printer"></i> Hard Copy Marksheet Templates</a>
                 <a href="{% url 'portal:filled_marksheet_download' %}" class="sidebar-link {% if request.resolver_match.url_name == 'filled_marksheet_download' %}active{% endif %}"><i class="bi bi-file-earmark-check"></i> Marks Filled Marksheet</a>
-                <a href="{% url 'portal:admin_marks_entry' %}" class="sidebar-link {% if 'admin_marks_entry' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-pencil-square"></i> Marks Entry</a>
+                <a href="{% url 'portal:admin_marks_entry' %}" class="sidebar-link {% if 'admin_marks_entry' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-pencil-fill"></i> Marks Entry</a>
                 <a href="{% url 'portal:faculty_duty_list' %}" class="sidebar-link {% if request.resolver_match.url_name == 'faculty_duty_list' or request.resolver_match.url_name == 'faculty_duty_delete' %}active{% endif %}"><i class="bi bi-person-check"></i> Faculty Duty IPE</a>
                 <a href="{% url 'portal:faculty_duty_gp' %}" class="sidebar-link {% if request.resolver_match.url_name == 'faculty_duty_gp' or request.resolver_match.url_name == 'faculty_duty_gp_delete' %}active{% endif %}"><i class="bi bi-person-check-fill"></i> Faculty Duty GP</a>
+                <a href="{% url 'portal:duty_report' %}" class="sidebar-link {% if request.resolver_match.url_name == 'duty_report' %}active{% endif %}"><i class="bi bi-file-earmark-bar-graph"></i> Report Generation</a>
                 <a href="{% url 'portal:ipe_invitation_letter' %}" class="sidebar-link {% if 'ipe_invitation' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-envelope-paper"></i> IPE Invitation Letter</a>
                 <a href="{% url 'portal:view_submissions' %}" class="sidebar-link {% if request.resolver_match.url_name == 'view_submissions' %}active{% endif %}"><i class="bi bi-inbox"></i> Submissions</a>
                 {% include 'portal/includes/sidebar_analytics.html' %}
                 <a href="{% url 'portal:external_form_manage_list' %}" class="sidebar-link {% if 'external_form' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-ui-radios"></i> External Form Mgmt</a>
                 <a href="{% url 'portal:external_submission_list' %}" class="sidebar-link {% if 'external_submission' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-person-lines-fill"></i> External Responses</a>
+                <a href="{% url 'portal:external_history_list' %}" class="sidebar-link {% if 'external_history' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-clock-history"></i> History of External</a>
                 {% elif user.role == 'SEMESTER_ADMIN' %}
                 {% include 'portal/includes/sidebar_user_management.html' %}
                 <a href="{% url 'portal:department_list' %}" class="sidebar-link {% if 'department' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-building"></i> Departments</a>
@@ -62,15 +64,17 @@
                 <a href="{% url 'portal:marksheet_templates' %}" class="sidebar-link {% if request.resolver_match.url_name == 'marksheet_templates' %}active{% endif %}"><i class="bi bi-file-earmark-bar-graph"></i> Marksheet Templates</a>
                 <a href="{% url 'portal:final_marksheet_download' %}" class="sidebar-link {% if request.resolver_match.url_name == 'final_marksheet_download' %}active{% endif %}"><i class="bi bi-printer"></i> Hard Copy Marksheet Templates</a>
                 <a href="{% url 'portal:filled_marksheet_download' %}" class="sidebar-link {% if request.resolver_match.url_name == 'filled_marksheet_download' %}active{% endif %}"><i class="bi bi-file-earmark-check"></i> Marks Filled Marksheet</a>
-                <a href="{% url 'portal:admin_marks_entry' %}" class="sidebar-link {% if 'admin_marks_entry' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-pencil-square"></i> Marks Entry</a>
+                <a href="{% url 'portal:admin_marks_entry' %}" class="sidebar-link {% if 'admin_marks_entry' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-pencil-fill"></i> Marks Entry</a>
                 <a href="{% url 'portal:faculty_duty_list' %}" class="sidebar-link {% if request.resolver_match.url_name == 'faculty_duty_list' or request.resolver_match.url_name == 'faculty_duty_delete' %}active{% endif %}"><i class="bi bi-person-check"></i> Faculty Duty IPE</a>
                 <a href="{% url 'portal:faculty_duty_gp' %}" class="sidebar-link {% if request.resolver_match.url_name == 'faculty_duty_gp' or request.resolver_match.url_name == 'faculty_duty_gp_delete' %}active{% endif %}"><i class="bi bi-person-check-fill"></i> Faculty Duty GP</a>
+                <a href="{% url 'portal:duty_report' %}" class="sidebar-link {% if request.resolver_match.url_name == 'duty_report' %}active{% endif %}"><i class="bi bi-file-earmark-bar-graph"></i> Report Generation</a>
                 <a href="{% url 'portal:ipe_invitation_letter' %}" class="sidebar-link {% if 'ipe_invitation' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-envelope-paper"></i> IPE Invitation Letter</a>
                 <a href="{% url 'portal:form_template_list' %}" class="sidebar-link {% if 'form_template' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-file-earmark-text"></i> Form Templates</a>
                 <a href="{% url 'portal:exam_session_list' %}" class="sidebar-link {% if 'exam' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-clipboard-check"></i> Exams</a>
                 <a href="{% url 'portal:view_submissions' %}" class="sidebar-link {% if request.resolver_match.url_name == 'view_submissions' %}active{% endif %}"><i class="bi bi-inbox"></i> Submissions</a>
                 {% include 'portal/includes/sidebar_analytics.html' %}
                 <a href="{% url 'portal:external_submission_list' %}" class="sidebar-link {% if 'external_submission' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-person-lines-fill"></i> External Responses</a>
+                <a href="{% url 'portal:external_history_list' %}" class="sidebar-link {% if 'external_history' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-clock-history"></i> History of External</a>
                 {% elif user.role == 'DEPARTMENT_ADMIN' %}
                 {% include 'portal/includes/sidebar_user_management.html' %}
                 <a href="{% url 'portal:attendance_sheets' %}" class="sidebar-link {% if 'attendance' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-file-earmark-spreadsheet"></i> Attendance Sheets</a>
@@ -78,9 +82,10 @@
                 <a href="{% url 'portal:marksheet_templates' %}" class="sidebar-link {% if request.resolver_match.url_name == 'marksheet_templates' %}active{% endif %}"><i class="bi bi-file-earmark-bar-graph"></i> Marksheet Templates</a>
                 <a href="{% url 'portal:final_marksheet_download' %}" class="sidebar-link {% if request.resolver_match.url_name == 'final_marksheet_download' %}active{% endif %}"><i class="bi bi-printer"></i> Hard Copy Marksheet Templates</a>
                 <a href="{% url 'portal:filled_marksheet_download' %}" class="sidebar-link {% if request.resolver_match.url_name == 'filled_marksheet_download' %}active{% endif %}"><i class="bi bi-file-earmark-check"></i> Marks Filled Marksheet</a>
-                <a href="{% url 'portal:admin_marks_entry' %}" class="sidebar-link {% if 'admin_marks_entry' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-pencil-square"></i> Marks Entry</a>
+                <a href="{% url 'portal:admin_marks_entry' %}" class="sidebar-link {% if 'admin_marks_entry' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-pencil-fill"></i> Marks Entry</a>
                 <a href="{% url 'portal:faculty_duty_list' %}" class="sidebar-link {% if request.resolver_match.url_name == 'faculty_duty_list' or request.resolver_match.url_name == 'faculty_duty_delete' %}active{% endif %}"><i class="bi bi-person-check"></i> Faculty Duty IPE</a>
                 <a href="{% url 'portal:faculty_duty_gp' %}" class="sidebar-link {% if request.resolver_match.url_name == 'faculty_duty_gp' or request.resolver_match.url_name == 'faculty_duty_gp_delete' %}active{% endif %}"><i class="bi bi-person-check-fill"></i> Faculty Duty GP</a>
+                <a href="{% url 'portal:duty_report' %}" class="sidebar-link {% if request.resolver_match.url_name == 'duty_report' %}active{% endif %}"><i class="bi bi-file-earmark-bar-graph"></i> Report Generation</a>
                 <a href="{% url 'portal:ipe_invitation_letter' %}" class="sidebar-link {% if 'ipe_invitation' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-envelope-paper"></i> IPE Invitation Letter</a>
                 <a href="{% url 'portal:form_template_list' %}" class="sidebar-link {% if 'form_template' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-file-earmark-text"></i> Form Templates</a>
                 <a href="{% url 'portal:exam_session_list' %}" class="sidebar-link {% if 'exam' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-clipboard-check"></i> Exams</a>
@@ -88,6 +93,9 @@
                 {% include 'portal/includes/sidebar_analytics.html' %}
                 {% endif %}
                 {% if user.role == 'FACULTY' %}
+                {% if user.faculty_profile.is_external %}
+                <a href="{% url 'portal:external_faculty_profile' %}" class="sidebar-link {% if request.resolver_match.url_name == 'external_faculty_profile' %}active{% endif %}"><i class="bi bi-person-badge"></i> My Profile</a>
+                {% endif %}
                 <a href="{% url 'portal:mark_entry_list' %}" class="sidebar-link {% if 'mark_entry' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-calendar-check"></i> My Duties</a>
                 {% if not user.faculty_profile.is_external %}
                 <a href="{% url 'portal:faculty_submissions' %}" class="sidebar-link {% if request.resolver_match.url_name == 'faculty_submissions' %}active{% endif %}"><i class="bi bi-inbox"></i> Submissions</a>

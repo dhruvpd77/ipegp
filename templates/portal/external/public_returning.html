@@ -1,0 +1,119 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome Back | Become External</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="{% static 'css/external-form.css' %}?v=33">
+    <link rel="stylesheet" href="{% static 'css/external-gateway.css' %}?v=4">
+</head>
+<body class="cx-body">
+<div class="cx-app">
+    <div class="cx-atmosphere" aria-hidden="true">
+        <div class="cx-atmosphere-photo"></div>
+        <div class="cx-atmosphere-wash cx-atmosphere-wash-soft"></div>
+    </div>
+    <div class="cx-content">
+        {% include 'portal/external/includes/public_topbar.html' with topbar_subtitle="Returning External Examiner" %}
+
+        <main class="cx-main cx-main-solo">
+            {% if messages %}
+            <div class="cx-alerts">
+                {% for message in messages %}
+                <div class="alert alert-{{ message.tags }} alert-dismissible fade show mb-2 py-2 shadow-sm">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="egw-card">
+                <div class="egw-head success">
+                    <div class="egw-head-ico"><i class="bi bi-shield-check"></i></div>
+                    <div>
+                        <h2>Welcome back, {{ profile.display_name }}</h2>
+                        <p>We found your verified LJ external profile for <strong>{{ email }}</strong></p>
+                    </div>
+                </div>
+                <div class="egw-body">
+                    <div class="egw-steps">
+                        <div class="egw-step done"><span>✓</span> Email check</div>
+                        <div class="egw-step active"><span>2</span> Date &amp; subject</div>
+                        <div class="egw-step"><span>3</span> Confirm &amp; submit</div>
+                    </div>
+
+                    <div class="egw-profile-preview">
+                        {% if profile.photograph_url %}
+                        <img src="{{ profile.photograph_url }}" alt="Photo" class="egw-preview-photo">
+                        {% else %}
+                        <div class="egw-preview-fallback">{{ profile.display_name|first|upper }}</div>
+                        {% endif %}
+                        <div>
+                            <div class="egw-preview-name">{{ profile.display_name }}</div>
+                            <div class="egw-preview-meta">
+                                {% if profile.display_designation %}{{ profile.display_designation }} · {% endif %}
+                                {{ profile.display_college|default:"—" }}
+                            </div>
+                            <div class="egw-preview-meta"><i class="bi bi-envelope"></i> {{ profile.email }}</div>
+                            {% if profile.display_subject %}
+                            <div class="egw-preview-meta"><i class="bi bi-journal-text"></i> Last subject: {{ profile.display_subject }}</div>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <p class="egw-lead">
+                        Select the <strong>examination date</strong> and <strong>subject</strong> for this duty.
+                        On the next page your full profile will be prefilled — you may edit any field before submitting.
+                    </p>
+
+                    <form method="post" class="egw-form" novalidate>
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="confirm_returning">
+
+                        <label class="egw-label" for="available_date">Examination Date *</label>
+                        {% if date_choices %}
+                        <select name="available_date" id="available_date" class="egw-input egw-select" required>
+                            <option value="">— Select date —</option>
+                            {% for d in date_choices %}
+                            <option value="{{ d }}" {% if selected_date == d %}selected{% endif %}>{{ d }}</option>
+                            {% endfor %}
+                        </select>
+                        {% else %}
+                        <input type="date" name="available_date" id="available_date" class="egw-input"
+                               value="{{ selected_date }}" required>
+                        {% endif %}
+
+                        <label class="egw-label mt-3" for="subject">Subject *</label>
+                        <select name="subject" id="subject" class="egw-input egw-select" required>
+                            <option value="">— Select subject —</option>
+                            {% for s in subject_choices %}
+                            <option value="{{ s }}" {% if selected_subject == s %}selected{% endif %}>{{ s }}</option>
+                            {% endfor %}
+                        </select>
+
+                        <div class="egw-actions">
+                            <button type="submit" class="egw-btn">
+                                Continue to Profile <i class="bi bi-arrow-right"></i>
+                            </button>
+                        </div>
+                    </form>
+
+                    <form method="post" action="{% url 'portal:become_external_form' reg_form.pk %}" class="mt-3">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="reset">
+                        <button type="submit" class="egw-link-btn"><i class="bi bi-arrow-counterclockwise"></i> Use a different email</button>
+                    </form>
+                </div>
+            </section>
+        </main>
+        <footer class="cx-foot">© LJ University · Returning External Examiner</footer>
+    </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

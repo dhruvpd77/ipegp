@@ -29,6 +29,11 @@ from .forms import (
 from .external_form_utils import (
     build_external_registration_form, save_external_submission,
     seed_external_form_fields, unique_field_name,
+    build_accepted_externals_excel, find_submission_for_external_faculty,
+    update_external_submission, import_external_responses_excel,
+    find_permanent_external_by_email, find_verified_submission_by_email,
+    sync_permanent_external_profile, subject_choices_for_reg_form,
+    date_choices_for_reg_form,
 )
 from .gp_utils import (
     get_gp_template, get_project_cases, get_group_fields, get_member_fields,
@@ -72,6 +77,11 @@ from .group_formation import (
     primary_subject_for_selection,
 )
 from .duty_schedule import import_duty_schedule, department_batches
+from .duty_report import (
+    build_duty_report_excel,
+    build_duty_report_rows,
+    subjects_for_report,
+)
 from .marksheet import (
     parse_marksheet_template, resolve_marksheet_template,
     generate_marksheet_workbook, generate_compiled_marksheet_workbook,
@@ -82,6 +92,9 @@ from .marksheet import (
     can_edit_gp_duty_marks, verify_and_lock_gp_duty_marks,
     pending_ipe_batches_for_filled_download, pending_gp_splits_for_filled_download,
     user_can_edit_locked_marks,
+    final_lock_duties_for_exam_subject,
+    external_faculty_hidden_from_locked_ipe,
+    external_faculty_hidden_from_locked_gp,
 )
 from .models import (
     User, Semester, SemesterAdminAssignment, Department, DepartmentAdminAssignment,
@@ -91,6 +104,7 @@ from .models import (
     MarksheetTemplate, FacultyDutyAssignment, GPDutyAssignment, DutyScheduleUpload,
     SubjectSyllabus, SubjectPaper, FacultySubjectAssignment,
     ExternalRegistrationForm, ExternalRegistrationField, ExternalRegistrationSubmission,
+    PermanentExternalProfile,
     IPEInvitationBatch, IPEInvitationFaculty, IPEInvitationSignature,
 )
 from .utils import (
@@ -438,8 +452,18 @@ def semester_toggle_active(request, pk):
     if request.method == 'POST':
         sem.is_active = not sem.is_active
         sem.save(update_fields=['is_active'])
-        state = 'activated' if sem.is_active else 'deactivated'
-        messages.success(request, f'Semester "{sem.name}" has been {state}.')
+        if sem.is_active:
+            messages.success(
+                request,
+                f'Semester "{sem.name}" has been activated. Related users can log in and use the portal again.',
+            )
+        else:
+            messages.warning(
+                request,
+                f'Semester "{sem.name}" has been deactivated. All logins and portal activity for this '
+                f'semester (semester admin, department admin, faculty, students) are blocked until a '
+                f'Super Admin activates it again.',
+            )
         next_url = request.POST.get('next')
         if next_url:
             return redirect(next_url)
@@ -1484,10 +1508,14 @@ def _faculty_for_ipe_manual_name(department, name, *, is_external, email=''):
 def _setup_ipe_duty_form(form, subjects, faculty_qs, batches):
     form.fields['subject'].queryset = subjects
     form.fields['batch'].choices = [(b, b) for b in batches]
+    college_faculty = list(faculty_qs.filter(is_external=False).order_by('name'))
     choices = [('', '---------')]
-    choices += [(str(f.pk), f.name) for f in faculty_qs.filter(is_external=False).order_by('name')]
+    choices += [(str(f.pk), f.name) for f in college_faculty]
     choices.append(('OTHER', 'Others (enter name)'))
     form.fields['internal_faculty'].choices = choices
+    form.fields['external_in_college'].choices = [
+        ('', '— Select college faculty as external —'),
+    ] + [(str(f.pk), f.name) for f in college_faculty]
 
 
 def _ipe_duty_row_key(duty):
@@ -1575,8 +1603,12 @@ def faculty_duty_list(request):
                 initial['internal_faculty'] = 'OTHER'
                 initial['internal_faculty_other'] = editing_internal.faculty.name
         if editing_external and editing_external.faculty_id:
-            initial['external_faculty_name'] = editing_external.faculty.name
-            initial['external_email'] = editing_external.faculty.email or ''
+            fac = editing_external.faculty
+            if fac.is_external:
+                initial['external_faculty_name'] = fac.name
+                initial['external_email'] = fac.email or ''
+            else:
+                initial['external_in_college'] = str(fac.pk)
         duty_form = FacultyDutyAssignmentForm(initial=initial)
     else:
         duty_form = FacultyDutyAssignmentForm()
@@ -1588,8 +1620,16 @@ def faculty_duty_list(request):
     last_import_summary = None
     if dept:
         external_without_login = Faculty.objects.filter(
-            department=dept, is_external=True, user__isnull=True,
-        )
+            department=dept, user__isnull=True,
+        ).filter(
+            Q(is_external=True)
+            | Q(
+                duty_assignments__department=dept,
+                duty_assignments__is_active=True,
+                duty_assignments__exam_type=FacultyDutyAssignment.ExamType.IPE,
+                duty_assignments__duty_role=FacultyDutyAssignment.DutyRole.EXTERNAL,
+            )
+        ).distinct()
         recent_uploads = DutyScheduleUpload.objects.filter(department=dept)[:5]
         last_upload = recent_uploads.first()
         if last_upload and last_upload.summary:
@@ -1687,12 +1727,23 @@ def faculty_duty_list(request):
                         internal_faculty = faculty_qs.filter(
                             pk=internal_value, is_external=False,
                         ).first()
-                    external_faculty = _faculty_for_ipe_manual_name(
-                        dept,
-                        duty_form.cleaned_data['external_faculty_name'],
-                        is_external=True,
-                        email=duty_form.cleaned_data.get('external_email') or '',
-                    )
+                    external_faculty = None
+                    in_college_id = duty_form.cleaned_data.get('external_in_college') or ''
+                    outside_name = duty_form.cleaned_data.get('external_faculty_name') or ''
+                    if in_college_id:
+                        external_faculty = faculty_qs.filter(
+                            pk=in_college_id, is_external=False,
+                        ).first()
+                        if not external_faculty:
+                            messages.error(request, 'Selected in-college faculty not found.')
+                            return redirect(f'{reverse("portal:faculty_duty_list")}?department={dept.pk}')
+                    elif outside_name:
+                        external_faculty = _faculty_for_ipe_manual_name(
+                            dept,
+                            outside_name,
+                            is_external=True,
+                            email=duty_form.cleaned_data.get('external_email') or '',
+                        )
                     edit_anchor = request.POST.get('edit_pk')
                     if edit_anchor:
                         old_internal, old_external = _find_ipe_duty_pair(dept, edit_anchor)
@@ -1746,7 +1797,7 @@ def faculty_duty_list(request):
 
         elif form_type == 'save_external_email' and dept:
             from .duty_email import normalize_external_username
-            fac = Faculty.objects.filter(pk=request.POST.get('faculty_id'), department=dept, is_external=True).first()
+            fac = Faculty.objects.filter(pk=request.POST.get('faculty_id'), department=dept).first()
             email_addr = normalize_external_username(request.POST.get('email'))
             if not fac:
                 messages.error(request, 'Examiner not found.')
@@ -1756,6 +1807,34 @@ def faculty_duty_list(request):
                 fac.email = email_addr
                 fac.save(update_fields=['email'])
                 messages.success(request, f'Email saved for {fac.name}. Username will be this email when you generate login.')
+            return redirect(f'{reverse("portal:faculty_duty_list")}?department={dept.pk}')
+
+        elif form_type == 'remove_external_without_login' and dept:
+            fac = Faculty.objects.filter(
+                pk=request.POST.get('faculty_id'),
+                department=dept,
+                is_external=True,
+                user__isnull=True,
+            ).first()
+            if not fac:
+                messages.error(request, 'Examiner not found or already has a login.')
+            else:
+                name = fac.name
+                fac.delete()
+                messages.success(request, f'Removed external examiner: {name}.')
+            return redirect(f'{reverse("portal:faculty_duty_list")}?department={dept.pk}')
+
+        elif form_type == 'clear_externals_without_login' and dept:
+            qs = Faculty.objects.filter(department=dept, is_external=True, user__isnull=True)
+            count = qs.count()
+            qs.delete()
+            if count:
+                messages.success(
+                    request,
+                    f'Cleared {count} external examiner(s) without login from this department.',
+                )
+            else:
+                messages.info(request, 'Nothing to clear.')
             return redirect(f'{reverse("portal:faculty_duty_list")}?department={dept.pk}')
 
         elif form_type == 'generate_external_credentials' and dept:
@@ -1774,7 +1853,8 @@ def faculty_duty_list(request):
             if creds:
                 messages.success(
                     request,
-                    f'Generated login for {len(creds)} external examiner(s). Username = email ID.',
+                    f'Login ready for {len(creds)} external examiner(s) '
+                    f'(new or existing email). Username = email ID.',
                 )
             if skipped:
                 messages.warning(
@@ -1827,6 +1907,8 @@ def _duty_portal_urls(request=None):
 def _create_external_faculty_login(fac, generated_by, role_label='External Examiner'):
     """
     Create faculty User with username = email.
+    If that email/username already exists, link this faculty to it and return
+    the existing stored username + password (for Generate & Download).
     Returns (credential_row_or_None, skip_reason_or_None).
     """
     from .duty_email import normalize_external_username
@@ -1834,8 +1916,48 @@ def _create_external_faculty_login(fac, generated_by, role_label='External Exami
     email_addr = normalize_external_username(fac.email)
     if not email_addr or '@' not in email_addr:
         return None, f'{fac.name}: email required (used as username)'
-    if User.objects.filter(username__iexact=email_addr).exists():
-        return None, f'{fac.name}: username/email {email_addr} already exists'
+
+    existing = User.objects.filter(username__iexact=email_addr).first()
+    if existing:
+        password = None
+        cred = (
+            GeneratedCredential.objects.filter(user=existing)
+            .order_by('-generated_at')
+            .first()
+        )
+        if cred and cred.plain_password:
+            password = cred.plain_password
+        else:
+            # Username exists but plain password not stored — reset so download works
+            password = Faculty.generate_password()
+            existing.set_password(password)
+            existing.save(update_fields=['password'])
+            GeneratedCredential.objects.create(
+                user=existing, plain_password=password, generated_by=generated_by,
+            )
+
+        # Free OneToOne if another faculty record holds this user
+        other = Faculty.objects.filter(user=existing).exclude(pk=fac.pk).first()
+        if other:
+            other.user = None
+            other.credentials_generated = False
+            other.save(update_fields=['user', 'credentials_generated'])
+
+        fac.user = existing
+        fac.email = email_addr
+        fac.credentials_generated = True
+        fac.save(update_fields=['user', 'email', 'credentials_generated'])
+        user_updates = []
+        if (existing.email or '').lower() != email_addr:
+            existing.email = email_addr
+            user_updates.append('email')
+        if existing.role != User.Role.FACULTY:
+            existing.role = User.Role.FACULTY
+            user_updates.append('role')
+        if user_updates:
+            existing.save(update_fields=user_updates)
+        return [existing.username, password, fac.name, role_label], None
+
     password = Faculty.generate_password()
     user = User.objects.create_user(
         username=email_addr,
@@ -1859,7 +1981,7 @@ def _external_faculty_with_login(dept, scope='ipe'):
     if not dept:
         return Faculty.objects.none()
     qs = Faculty.objects.filter(
-        department=dept, is_external=True, user__isnull=False,
+        department=dept, user__isnull=False,
     ).select_related('user')
     if scope == 'gp':
         qs = qs.filter(
@@ -1870,6 +1992,7 @@ def _external_faculty_with_login(dept, scope='ipe'):
             duty_assignments__department=dept,
             duty_assignments__is_active=True,
             duty_assignments__exam_type=FacultyDutyAssignment.ExamType.IPE,
+            duty_assignments__duty_role=FacultyDutyAssignment.DutyRole.EXTERNAL,
         )
     return qs.distinct().order_by('name')
 
@@ -2011,6 +2134,9 @@ def _setup_gp_duty_form(form, dept, faculty_qs, subject_selection=''):
     faculty_choices += [(str(f.pk), f.name) for f in faculty_qs.order_by('name')]
     faculty_choices.append(('OTHER', 'Others (enter name)'))
     form.fields['internal_faculty'].choices = faculty_choices
+    form.fields['external_in_college'].choices = [
+        ('', '— Select college faculty as external —'),
+    ] + [(str(f.pk), f.name) for f in faculty_qs.order_by('name')]
 
 
 @role_required(User.Role.SEMESTER_ADMIN, User.Role.DEPARTMENT_ADMIN, User.Role.SUPER_ADMIN)
@@ -2049,15 +2175,23 @@ def faculty_duty_gp(request):
         internal_val = str(editing.internal_faculty_id) if editing.internal_faculty_id else (
             'OTHER' if editing.internal_faculty_other else ''
         )
-        gp_form = GPDutyAssignmentForm(initial={
+        gp_initial = {
             'subject_selection': editing.subject_selection,
             'split_choice': split_value,
             'internal_faculty': internal_val,
             'internal_faculty_other': editing.internal_faculty_other,
-            'external_faculty_name': editing.external_faculty_name,
             'duty_date': editing.duty_date,
             'room_no': editing.room_no,
-        })
+        }
+        if editing.external_faculty_id and not editing.external_faculty.is_external:
+            gp_initial['external_in_college'] = str(editing.external_faculty_id)
+        else:
+            gp_initial['external_faculty_name'] = editing.external_faculty_name or (
+                editing.external_faculty.name if editing.external_faculty_id else ''
+            )
+            if editing.external_faculty_id and editing.external_faculty.email:
+                gp_initial['external_email'] = editing.external_faculty.email
+        gp_form = GPDutyAssignmentForm(initial=gp_initial)
     else:
         gp_form = GPDutyAssignmentForm(initial={
             'subject_selection': subject_selection,
@@ -2071,16 +2205,16 @@ def faculty_duty_gp(request):
     )
 
     external_without_login = Faculty.objects.filter(
-        department=dept, is_external=True, user__isnull=True,
+        department=dept, user__isnull=True,
     ).filter(
         Q(gp_external_duties__department=dept, gp_external_duties__is_active=True)
-        | Q(duty_assignments__department=dept, duty_assignments__is_active=True),
+        | Q(is_external=True, duty_assignments__department=dept, duty_assignments__is_active=True)
     ).distinct()
     external_with_login = list(_external_faculty_with_login(dept, scope='gp'))
 
     if request.method == 'POST' and request.POST.get('form_type') == 'save_gp_external_email' and dept:
         from .duty_email import normalize_external_username
-        fac = Faculty.objects.filter(pk=request.POST.get('faculty_id'), department=dept, is_external=True).first()
+        fac = Faculty.objects.filter(pk=request.POST.get('faculty_id'), department=dept).first()
         email_addr = normalize_external_username(request.POST.get('email'))
         if not fac:
             messages.error(request, 'Examiner not found.')
@@ -2097,7 +2231,7 @@ def faculty_duty_gp(request):
         creds = []
         skipped = []
         gp_externals = Faculty.objects.filter(
-            department=dept, is_external=True, user__isnull=True,
+            department=dept, user__isnull=True,
             gp_external_duties__department=dept, gp_external_duties__is_active=True,
         ).distinct()
         for fac in gp_externals:
@@ -2113,7 +2247,8 @@ def faculty_duty_gp(request):
         if creds:
             messages.success(
                 request,
-                f'Generated login for {len(creds)} GP external examiner(s). Username = email ID.',
+                f'Login ready for {len(creds)} GP external examiner(s) '
+                f'(new or existing email). Username = email ID.',
             )
         if skipped:
             messages.warning(
@@ -2180,10 +2315,21 @@ def faculty_duty_gp(request):
                         internal_faculty = None
                         internal_other = ''
 
-                    external_name = gp_form.cleaned_data['external_faculty_name']
-                    external_faculty = _faculty_for_ipe_manual_name(
-                        dept, external_name, is_external=True,
-                    ) if external_name else None
+                    external_faculty = None
+                    external_name = ''
+                    in_college_id = gp_form.cleaned_data.get('external_in_college') or ''
+                    outside_name = gp_form.cleaned_data.get('external_faculty_name') or ''
+                    if in_college_id:
+                        external_faculty = faculty_qs.filter(pk=in_college_id).first()
+                        external_name = external_faculty.name if external_faculty else ''
+                    elif outside_name:
+                        external_name = outside_name
+                        external_faculty = _faculty_for_ipe_manual_name(
+                            dept,
+                            outside_name,
+                            is_external=True,
+                            email=gp_form.cleaned_data.get('external_email') or '',
+                        )
 
                     post_edit_pk = request.POST.get('edit_pk')
                     if post_edit_pk:
@@ -2246,6 +2392,52 @@ def faculty_duty_gp_delete(request, pk):
     if dept:
         return redirect(f'{url}?department={dept.pk}')
     return redirect(url)
+
+
+@role_required(User.Role.SEMESTER_ADMIN, User.Role.DEPARTMENT_ADMIN, User.Role.SUPER_ADMIN)
+def duty_report(request):
+    """Report Generation — filter by exam type / subject, colourful Excel download."""
+    ctx = get_user_context(request.user)
+    dept = resolve_department(request.user, ctx, request)
+    departments = get_departments_for_user(request.user, ctx, request)
+    report_depts = [dept] if dept else list(departments)
+
+    exam_type = (request.GET.get('exam_type') or request.POST.get('exam_type') or 'ALL').upper()
+    if exam_type not in ('IPE', 'GP', 'ALL'):
+        exam_type = 'ALL'
+    subject_id = request.GET.get('subject') or request.POST.get('subject') or 'ALL'
+    if subject_id not in ('ALL', '', None) and not str(subject_id).isdigit():
+        subject_id = 'ALL'
+    if subject_id in ('', None):
+        subject_id = 'ALL'
+
+    subjects = subjects_for_report(report_depts, exam_type)
+    rows = build_duty_report_rows(report_depts, exam_type=exam_type, subject_id=subject_id)
+
+    if request.method == 'POST' and request.POST.get('action') == 'download_excel':
+        if not rows:
+            messages.warning(request, 'No duty entries match the selected filters.')
+            q = f'?exam_type={exam_type}&subject={subject_id}'
+            if dept:
+                q += f'&department={dept.pk}'
+            return redirect(f'{reverse("portal:duty_report")}{q}')
+        content, filename = build_duty_report_excel(rows)
+        stamp = timezone.now().strftime('%Y%m%d_%H%M')
+        filename = f'Duty_Report_{exam_type}_{stamp}.xlsx'
+        response = HttpResponse(
+            content,
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return response
+
+    return render(request, 'portal/duty/report.html', {
+        'exam_type': exam_type,
+        'subject_id': str(subject_id),
+        'subjects': subjects,
+        'rows': rows,
+        **dept_filter_context(request.user, ctx, request, dept),
+    })
 
 
 @role_required(User.Role.SEMESTER_ADMIN, User.Role.DEPARTMENT_ADMIN, User.Role.SUPER_ADMIN)
@@ -2986,6 +3178,130 @@ def student_profile(request):
     return render(request, 'portal/student/profile.html', {'student': student})
 
 
+@login_required
+def external_faculty_profile(request):
+    """External examiner profile — edit registration details, verify, sync to Excel export."""
+    if request.user.role != User.Role.FACULTY:
+        return redirect('portal:dashboard')
+    faculty = (
+        Faculty.objects
+        .select_related('department', 'department__semester', 'user')
+        .filter(user=request.user)
+        .first()
+    )
+    if not faculty:
+        messages.error(request, 'Faculty profile not found.')
+        return redirect('portal:dashboard')
+    if not faculty.is_external:
+        return redirect('portal:dashboard')
+
+    submission = find_submission_for_external_faculty(faculty)
+    profile_form = None
+
+    if request.method == 'POST' and submission:
+        action = request.POST.get('action')
+        if action == 'save_profile':
+            FormClass = build_external_registration_form(submission.form, for_edit=True)
+            initial = dict(submission.field_data or {})
+            # Strip photo paths from initial — ImageField expects a file, not a path string
+            for field in submission.form.fields.all():
+                if field.field_type == ExternalRegistrationField.FieldType.PHOTO:
+                    initial.pop(field.field_name, None)
+            profile_form = FormClass(request.POST, request.FILES, initial=initial)
+            if profile_form.is_valid():
+                update_external_submission(submission, profile_form.cleaned_data, request.FILES)
+                submission.refresh_from_db()
+                # Keep faculty display name in sync with bank/name field
+                new_name = submission.display_name
+                if new_name and new_name != faculty.name and not new_name.startswith('Submission #'):
+                    faculty.name = new_name
+                    faculty.save(update_fields=['name'])
+                messages.success(
+                    request,
+                    'Profile updated. Download Accepted Excel will now use these latest details.',
+                )
+                return redirect('portal:external_faculty_profile')
+            messages.error(request, 'Please fix the errors below and save again.')
+        elif action == 'verify':
+            if submission.is_verified:
+                messages.info(request, 'Your profile is already verified.')
+            else:
+                submission.is_verified = True
+                submission.verified_at = timezone.now()
+                submission.save(update_fields=['is_verified', 'verified_at'])
+                sync_permanent_external_profile(submission, bump_times=False)
+                messages.success(
+                    request,
+                    'Profile verified successfully. Your details are now saved permanently in External History.',
+                )
+            return redirect('portal:external_faculty_profile')
+
+    field_rows = []
+    photo_url = ''
+    registration_matched = bool(submission)
+    if submission:
+        if profile_form is None:
+            FormClass = build_external_registration_form(submission.form, for_edit=True)
+            initial = {}
+            for field in submission.form.fields.all():
+                if field.field_type == ExternalRegistrationField.FieldType.PHOTO:
+                    continue
+                initial[field.field_name] = (submission.field_data or {}).get(field.field_name, '')
+            profile_form = FormClass(initial=initial)
+        for field in submission.form.fields.all():
+            val = (submission.field_data or {}).get(field.field_name, '')
+            is_photo = field.field_type == ExternalRegistrationField.FieldType.PHOTO
+            if is_photo and val:
+                photo_url = f'/media/{val}'
+            field_rows.append({
+                'label': field.field_label,
+                'value': val or 'N/A',
+                'is_photo': is_photo,
+                'field_name': field.field_name,
+            })
+    else:
+        reg_form = None
+        semester = faculty.department.semester if faculty.department_id else None
+        if semester:
+            reg_form = (
+                ExternalRegistrationForm.objects
+                .filter(semester=semester, is_active=True)
+                .prefetch_related('fields')
+                .order_by('-updated_at')
+                .first()
+            ) or (
+                ExternalRegistrationForm.objects
+                .filter(semester=semester)
+                .prefetch_related('fields')
+                .order_by('-updated_at')
+                .first()
+            )
+        if reg_form and reg_form.fields.exists():
+            for field in reg_form.fields.all():
+                field_rows.append({
+                    'label': field.field_label,
+                    'value': 'N/A',
+                    'is_photo': field.field_type == ExternalRegistrationField.FieldType.PHOTO,
+                })
+        else:
+            from .external_form_utils import DEFAULT_EXTERNAL_FIELDS
+            for label, _name, ftype, *_rest in DEFAULT_EXTERNAL_FIELDS:
+                field_rows.append({
+                    'label': label,
+                    'value': 'N/A',
+                    'is_photo': ftype == 'photo',
+                })
+
+    return render(request, 'portal/faculty/external_profile.html', {
+        'faculty': faculty,
+        'submission': submission,
+        'registration_matched': registration_matched,
+        'field_rows': field_rows,
+        'photo_url': photo_url,
+        'profile_form': profile_form,
+    })
+
+
 def _gp_student_context(student, editing_group=None, post_data=None):
     dept = student.department
     batch_students = Student.objects.filter(department=dept, batch=student.batch).order_by('roll_no')
@@ -3264,6 +3580,17 @@ def mark_entry_list(request):
     ).select_related('subject', 'department', 'internal_faculty', 'external_faculty').order_by(
         '-duty_date', 'batch', 'split_index',
     )
+
+    # Final-locked duties are hidden from external faculty (no view / no enter).
+    duties = [
+        d for d in duties
+        if not external_faculty_hidden_from_locked_ipe(faculty, d)
+    ]
+    gp_duties = [
+        g for g in gp_duties
+        if not external_faculty_hidden_from_locked_gp(faculty, g)
+    ]
+
     sessions = ExamSession.objects.filter(department=faculty.department, is_active=True)
     return render(request, 'portal/faculty/mark_entry_list.html', {
         'duties': duties,
@@ -3284,6 +3611,12 @@ def mark_entry_gp_duty(request, duty_pk):
     if faculty.pk not in (gp_duty.internal_faculty_id, gp_duty.external_faculty_id):
         from django.http import Http404
         raise Http404
+    if external_faculty_hidden_from_locked_gp(faculty, gp_duty):
+        messages.info(
+            request,
+            'This GP duty is final-locked and is no longer available in your Marks Entry list.',
+        )
+        return redirect('portal:mark_entry_list')
 
     from .marksheet import _gp_duty_students_in_group_order
     students, _ = _gp_duty_students_in_group_order(gp_duty)
@@ -3337,6 +3670,13 @@ def mark_entry_duty(request, duty_pk):
         faculty=request.user.faculty_profile,
         is_active=True,
     )
+    faculty = request.user.faculty_profile
+    if external_faculty_hidden_from_locked_ipe(faculty, duty):
+        messages.info(
+            request,
+            'This duty is final-locked and is no longer available in your Marks Entry list.',
+        )
+        return redirect('portal:mark_entry_list')
     students = sort_students_by_roll(Student.objects.filter(
         department=duty.department, batch=duty.batch,
     ))
@@ -3432,8 +3772,65 @@ def admin_marks_entry(request):
     exam_type = request.GET.get('exam_type', '').strip()
     subject_id = request.GET.get('subject', '').strip()
 
+    if request.method == 'POST' and request.POST.get('action') == 'final_lock':
+        exam_type = (request.POST.get('exam_type') or '').strip()
+        subject_id = (request.POST.get('subject') or '').strip()
+        dept = resolve_department(request.user, ctx, request)
+
+        redirect_q = []
+        if request.POST.get('department_id'):
+            redirect_q.append(f'department={request.POST.get("department_id")}')
+        elif request.GET.get('department'):
+            redirect_q.append(f'department={request.GET.get("department")}')
+        if exam_type:
+            redirect_q.append(f'exam_type={exam_type}')
+        if subject_id:
+            redirect_q.append(f'subject={subject_id}')
+        redirect_url = reverse('portal:admin_marks_entry')
+        if redirect_q:
+            redirect_url = f'{redirect_url}?{"&".join(redirect_q)}'
+
+        if not dept:
+            messages.error(request, 'Select a department before final lock.')
+            return redirect(redirect_url)
+        if exam_type not in ('IPE', 'GP'):
+            messages.error(request, 'Select Exam type (IPE or GP) before Save and Final Lock.')
+            return redirect(redirect_url)
+        if not subject_id.isdigit():
+            messages.error(request, 'Select a subject before Save and Final Lock.')
+            return redirect(redirect_url)
+
+        subject = get_object_or_404(Subject, pk=int(subject_id))
+        if not _department_in_scope(request.user, ctx, dept):
+            messages.error(request, 'Department is out of scope.')
+            return redirect('portal:admin_marks_entry')
+
+        locked_count = final_lock_duties_for_exam_subject(
+            dept, exam_type, subject, request.user,
+        )
+        if locked_count:
+            messages.success(
+                request,
+                f'Saved and final-locked {locked_count} {exam_type} duty assignment(s) for '
+                f'{subject.name}. External faculty will no longer see these in Marks Entry.',
+            )
+        else:
+            messages.info(
+                request,
+                f'No unlocked {exam_type} duties found for {subject.name} '
+                f'(already locked or none assigned).',
+            )
+        return redirect(redirect_url)
+
+    # Keep GET filters
+    exam_type = request.GET.get('exam_type', '').strip()
+    subject_id = request.GET.get('subject', '').strip()
+    dept = resolve_department(request.user, ctx, request)
+
     subjects = Subject.objects.none()
     duty_rows = []
+    can_final_lock = False
+    all_locked = False
     if dept:
         subjects = _subjects_for_dept_scope(dept, request.user, ctx)
         subject_pk = int(subject_id) if subject_id.isdigit() else None
@@ -3450,6 +3847,7 @@ def admin_marks_entry(request):
                     # Dept admin: View only on Marks Entry. Semester/Super Admin: Edit (even if locked).
                     'can_edit': user_can_edit_locked_marks(request.user),
                     'is_locked': bool(d.marks_locked),
+                    'is_final_locked': bool(d.final_locked),
                 })
 
         if exam_type in ('', 'GP'):
@@ -3463,6 +3861,7 @@ def admin_marks_entry(request):
                     'marks_status': get_gp_duty_marks_status(g),
                     'can_edit': user_can_edit_locked_marks(request.user),
                     'is_locked': bool(g.marks_locked),
+                    'is_final_locked': bool(g.final_locked),
                 })
 
         duty_rows.sort(
@@ -3470,12 +3869,19 @@ def admin_marks_entry(request):
             reverse=True,
         )
 
+        can_final_lock = bool(
+            exam_type in ('IPE', 'GP') and subject_pk and duty_rows
+        )
+        all_locked = bool(duty_rows) and all(r['is_final_locked'] for r in duty_rows)
+
     return render(request, 'portal/admin/marks_entry.html', {
         'exam_type': exam_type,
         'selected_subject': subject_id,
         'subjects': subjects,
         'duty_rows': duty_rows,
         'elevated_admin': user_can_edit_locked_marks(request.user),
+        'can_final_lock': can_final_lock,
+        'all_locked': all_locked,
         **dept_filter_context(request.user, ctx, request, dept),
     })
 
@@ -4096,50 +4502,265 @@ def gp_analytics(request):
 
 # ─── External Examiner Registration ───
 
-def become_external(request, form_pk=None):
-    """Public page — external examiner registration."""
-    if request.user.is_authenticated:
-        return redirect('portal:dashboard')
-
-    active_forms = ExternalRegistrationForm.objects.filter(
+def _active_external_forms():
+    return ExternalRegistrationForm.objects.filter(
         is_active=True,
         semester__is_active=True,
     ).select_related('semester').order_by('-created_at')
 
-    reg_form = None
-    if form_pk:
-        reg_form = active_forms.filter(pk=form_pk).first()
-        if not reg_form:
-            messages.error(request, 'This registration form is not available.')
-            return redirect('portal:become_external')
-    elif active_forms.count() == 1:
-        reg_form = active_forms.first()
 
-    if request.method == 'POST' and reg_form:
-        FormClass = build_external_registration_form(reg_form)
+def _resolve_active_reg_form(form_pk=None):
+    active_forms = _active_external_forms()
+    if form_pk:
+        return active_forms.filter(pk=form_pk).first(), active_forms
+    if active_forms.count() == 1:
+        return active_forms.first(), active_forms
+    return None, active_forms
+
+
+def _split_external_form_fields(form, reg_form):
+    personal_keys = {
+        'sr_no', 'email_address', 'examiner_name_bank', 'available_date', 'photograph',
+        'qualification', 'organization', 'designation', 'experience', 'email', 'contact_no',
+        'subject', 'semester',
+    }
+    bank_keys = {
+        'bank_account_number', 'bank_name', 'ifsc_code', 'bank_branch', 'address',
+        'bank_passbook_photo',
+    }
+    travel_keys = {'ta_km_one_way', 'ta_amount', 'food_preference'}
+    full_width_keys = {'experience', 'address', 'photograph', 'bank_passbook_photo'}
+    personal_fields, bank_fields, travel_fields, other_fields = [], [], [], []
+    for bound in form:
+        name = bound.name
+        if name in personal_keys:
+            personal_fields.append(bound)
+        elif name in bank_keys:
+            bank_fields.append(bound)
+        elif name in travel_keys:
+            travel_fields.append(bound)
+        else:
+            other_fields.append(bound)
+    return {
+        'personal_fields': personal_fields,
+        'bank_fields': bank_fields,
+        'travel_fields': travel_fields,
+        'other_fields': other_fields,
+        'full_width_keys': full_width_keys,
+        'fields': list(reg_form.fields.all()) if reg_form else [],
+    }
+
+
+def _clear_ext_reg_session(request):
+    for key in (
+        'ext_reg_email', 'ext_reg_mode', 'ext_reg_form_pk',
+        'ext_reg_date', 'ext_reg_subject', 'ext_reg_profile_id',
+    ):
+        request.session.pop(key, None)
+
+
+def become_external(request, form_pk=None):
+    """
+    Public Become External flow:
+      1) Email gateway — already external at LJ?
+      2a) Email known → date + subject → prefilled form → new response
+      2b) Email unknown → blank registration form → new response
+    """
+    if request.user.is_authenticated:
+        return redirect('portal:dashboard')
+
+    reg_form, active_forms = _resolve_active_reg_form(form_pk)
+    if form_pk and not reg_form:
+        messages.error(request, 'This registration form is not available.')
+        return redirect('portal:become_external')
+
+    # Form picker when multiple active forms and none selected
+    if not reg_form:
+        return render(request, 'portal/external/public_gateway.html', {
+            'reg_form': None,
+            'active_forms': active_forms,
+            'step': 'pick_form',
+        })
+
+    action = request.POST.get('action') if request.method == 'POST' else None
+
+    # Start over
+    if action == 'reset':
+        _clear_ext_reg_session(request)
+        return redirect('portal:become_external_form', form_pk=reg_form.pk)
+
+    # Step 1 — email lookup
+    if action == 'lookup_email':
+        email = (request.POST.get('email') or '').strip().lower()
+        if not email or '@' not in email:
+            messages.error(request, 'Please enter a valid email address.')
+            return render(request, 'portal/external/public_gateway.html', {
+                'reg_form': reg_form,
+                'active_forms': active_forms,
+                'step': 'lookup',
+                'email_value': request.POST.get('email', ''),
+            })
+
+        profile = find_permanent_external_by_email(email)
+        verified_sub = None
+        if not profile:
+            verified_sub = find_verified_submission_by_email(email)
+            if verified_sub:
+                profile = sync_permanent_external_profile(verified_sub, bump_times=False)
+
+        request.session['ext_reg_email'] = email
+        request.session['ext_reg_form_pk'] = reg_form.pk
+
+        if profile:
+            request.session['ext_reg_mode'] = 'returning'
+            request.session['ext_reg_profile_id'] = profile.pk
+            return redirect('portal:become_external_returning', form_pk=reg_form.pk)
+
+        request.session['ext_reg_mode'] = 'new'
+        return redirect('portal:become_external_register', form_pk=reg_form.pk)
+
+    # Default landing = email gateway
+    return render(request, 'portal/external/public_gateway.html', {
+        'reg_form': reg_form,
+        'active_forms': active_forms,
+        'step': 'lookup',
+        'email_value': request.session.get('ext_reg_email', ''),
+    })
+
+
+def become_external_returning(request, form_pk):
+    """Returning examiner — confirm date & subject, then open prefilled form."""
+    if request.user.is_authenticated:
+        return redirect('portal:dashboard')
+
+    reg_form, active_forms = _resolve_active_reg_form(form_pk)
+    if not reg_form:
+        messages.error(request, 'This registration form is not available.')
+        return redirect('portal:become_external')
+
+    if request.session.get('ext_reg_mode') != 'returning' or not request.session.get('ext_reg_profile_id'):
+        return redirect('portal:become_external_form', form_pk=reg_form.pk)
+
+    profile = PermanentExternalProfile.objects.filter(pk=request.session['ext_reg_profile_id']).first()
+    if not profile:
+        _clear_ext_reg_session(request)
+        messages.error(request, 'Saved profile not found. Please enter your email again.')
+        return redirect('portal:become_external_form', form_pk=reg_form.pk)
+
+    subject_choices = subject_choices_for_reg_form(reg_form)
+    date_choices = date_choices_for_reg_form(reg_form)
+
+    if request.method == 'POST' and request.POST.get('action') == 'confirm_returning':
+        available_date = (request.POST.get('available_date') or '').strip()
+        subject = (request.POST.get('subject') or '').strip()
+        if not available_date:
+            messages.error(request, 'Please select / enter the examination date.')
+        elif not subject:
+            messages.error(request, 'Please select the subject.')
+        else:
+            request.session['ext_reg_date'] = available_date
+            request.session['ext_reg_subject'] = subject
+            return redirect('portal:become_external_register', form_pk=reg_form.pk)
+
+    return render(request, 'portal/external/public_returning.html', {
+        'reg_form': reg_form,
+        'profile': profile,
+        'subject_choices': subject_choices,
+        'date_choices': date_choices,
+        'email': request.session.get('ext_reg_email', profile.email),
+        'selected_date': request.session.get('ext_reg_date', ''),
+        'selected_subject': request.session.get('ext_reg_subject', profile.display_subject),
+    })
+
+
+def become_external_register(request, form_pk):
+    """Registration form — blank for new, prefilled for returning externals."""
+    if request.user.is_authenticated:
+        return redirect('portal:dashboard')
+
+    reg_form, active_forms = _resolve_active_reg_form(form_pk)
+    if not reg_form:
+        messages.error(request, 'This registration form is not available.')
+        return redirect('portal:become_external')
+
+    mode = request.session.get('ext_reg_mode')
+    email = request.session.get('ext_reg_email', '')
+    if mode not in ('new', 'returning') or not email:
+        return redirect('portal:become_external_form', form_pk=reg_form.pk)
+
+    profile = None
+    if mode == 'returning':
+        profile = PermanentExternalProfile.objects.filter(
+            pk=request.session.get('ext_reg_profile_id'),
+        ).first()
+        if not profile:
+            _clear_ext_reg_session(request)
+            return redirect('portal:become_external_form', form_pk=reg_form.pk)
+        if not request.session.get('ext_reg_date') or not request.session.get('ext_reg_subject'):
+            return redirect('portal:become_external_returning', form_pk=reg_form.pk)
+
+    FormClass = build_external_registration_form(reg_form, for_edit=(mode == 'returning'))
+
+    if request.method == 'POST' and request.POST.get('action') == 'submit_registration':
         form = FormClass(request.POST, request.FILES)
         if form.is_valid():
-            save_external_submission(reg_form, form.cleaned_data, request.FILES)
+            sub = save_external_submission(
+                reg_form, form.cleaned_data, request.FILES,
+                force_create=(mode == 'returning'),
+            )
+            if mode == 'returning' and profile:
+                sync_permanent_external_profile(sub, bump_times=True)
+            _clear_ext_reg_session(request)
             messages.success(
                 request,
                 'Your external examiner registration has been submitted successfully. '
                 'The institute will contact you shortly.',
             )
             return redirect('portal:become_external_success')
-        fields = reg_form.fields.all()
-    elif reg_form:
-        FormClass = build_external_registration_form(reg_form)
-        form = FormClass()
-        fields = reg_form.fields.all()
-    else:
-        form = None
-        fields = []
+        split = _split_external_form_fields(form, reg_form)
+        return render(request, 'portal/external/public_form.html', {
+            'reg_form': reg_form,
+            'form': form,
+            'active_forms': active_forms,
+            'mode': mode,
+            'profile': profile,
+            'is_returning': mode == 'returning',
+            **split,
+        })
 
+    # Prefill
+    initial = {}
+    if mode == 'returning' and profile:
+        initial = dict(profile.field_data or {})
+        # Strip photo path strings — ImageField expects a file
+        for field in reg_form.fields.all():
+            if field.field_type == ExternalRegistrationField.FieldType.PHOTO:
+                initial.pop(field.field_name, None)
+        initial['email_address'] = profile.email
+        if not initial.get('email'):
+            initial['email'] = profile.email
+        initial['available_date'] = request.session.get('ext_reg_date', '')
+        initial['subject'] = request.session.get('ext_reg_subject', profile.display_subject)
+        if profile.name and not initial.get('examiner_name_bank'):
+            initial['examiner_name_bank'] = profile.name
+        if profile.college_name and not initial.get('organization'):
+            initial['organization'] = profile.college_name
+    else:
+        initial['email_address'] = email
+        initial['email'] = email
+
+    form = FormClass(initial=initial)
+    split = _split_external_form_fields(form, reg_form)
     return render(request, 'portal/external/public_form.html', {
         'reg_form': reg_form,
         'form': form,
-        'fields': fields,
         'active_forms': active_forms,
+        'mode': mode,
+        'profile': profile,
+        'is_returning': mode == 'returning',
+        'photograph_url': profile.photograph_url if profile else '',
+        'bank_passbook_url': profile.bank_passbook_url if profile else '',
+        **split,
     })
 
 
@@ -4147,6 +4768,54 @@ def become_external_success(request):
     if request.user.is_authenticated:
         return redirect('portal:dashboard')
     return render(request, 'portal/external/success.html')
+
+
+@role_required(User.Role.SEMESTER_ADMIN, User.Role.SUPER_ADMIN)
+def external_history_list(request):
+    """Permanent verified external examiner history."""
+    ctx = get_user_context(request.user)
+    profiles = PermanentExternalProfile.objects.all().order_by('name', 'email')
+    q = (request.GET.get('q') or '').strip()
+    if q:
+        profiles = profiles.filter(
+            Q(name__icontains=q) | Q(email__icontains=q) |
+            Q(college_name__icontains=q) | Q(subject__icontains=q)
+        )
+    # Seed from any verified submissions not yet in permanent store
+    if request.method == 'POST' and request.POST.get('action') == 'sync_verified':
+        count = 0
+        for sub in ExternalRegistrationSubmission.objects.filter(is_verified=True):
+            if sync_permanent_external_profile(sub, bump_times=False):
+                count += 1
+        messages.success(request, f'Synced {count} verified profile(s) into External History.')
+        return redirect('portal:external_history_list')
+
+    return render(request, 'portal/external/history_list.html', {
+        'profiles': profiles,
+        'q': q,
+        'semester': ctx.get('semester'),
+    })
+
+
+@role_required(User.Role.SEMESTER_ADMIN, User.Role.SUPER_ADMIN)
+def external_history_detail(request, pk):
+    profile = get_object_or_404(PermanentExternalProfile, pk=pk)
+    data = profile.field_data or {}
+    # Build display rows excluding photos
+    skip = {'photograph', 'photo', 'bank_passbook_photo', 'import_source'}
+    field_rows = []
+    for key, val in data.items():
+        if key in skip:
+            continue
+        label = key.replace('_', ' ').title()
+        field_rows.append({'label': label, 'value': val if val not in (None, '') else '—'})
+
+    return render(request, 'portal/external/history_detail.html', {
+        'profile': profile,
+        'field_rows': field_rows,
+        'photograph_url': profile.photograph_url,
+        'bank_passbook_url': profile.bank_passbook_url,
+    })
 
 
 @role_required(User.Role.SUPER_ADMIN)
@@ -4255,19 +4924,145 @@ def _external_submissions_for_user(user, ctx, request=None):
 def external_submission_list(request):
     ctx = get_user_context(request.user)
     submissions = _external_submissions_for_user(request.user, ctx, request)
-    form_filter = request.GET.get('form')
+    form_filter = request.GET.get('form') or request.POST.get('form')
     if form_filter:
         submissions = submissions.filter(form_id=form_filter)
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action in ('accept', 'unaccept', 'delete', 'unverify'):
+            pk = request.POST.get('submission_id')
+            sub = _external_submissions_for_user(request.user, ctx, request).filter(pk=pk).first()
+            if not sub:
+                messages.error(request, 'Submission not found.')
+            elif action == 'delete':
+                name = sub.display_name
+                sub.delete()
+                messages.success(request, f'Deleted response: {name}.')
+            elif action == 'unverify':
+                if not sub.is_verified:
+                    messages.info(request, f'{sub.display_name} is not verified.')
+                else:
+                    sub.is_verified = False
+                    sub.verified_at = None
+                    sub.save(update_fields=['is_verified', 'verified_at'])
+                    messages.success(
+                        request,
+                        f'Unverified: {sub.display_name}. They must verify again from My Profile.',
+                    )
+            elif action == 'accept':
+                sub.is_accepted = True
+                sub.accepted_at = timezone.now()
+                sub.accepted_by = request.user
+                sub.save(update_fields=['is_accepted', 'accepted_at', 'accepted_by'])
+                messages.success(request, f'Accepted: {sub.display_name}.')
+            else:
+                sub.is_accepted = False
+                sub.accepted_at = None
+                sub.accepted_by = None
+                sub.save(update_fields=['is_accepted', 'accepted_at', 'accepted_by'])
+                messages.info(request, f'Removed accept for: {sub.display_name}.')
+            redirect_url = reverse('portal:external_submission_list')
+            if form_filter:
+                redirect_url = f'{redirect_url}?form={form_filter}'
+            return redirect(redirect_url)
+
+        if action == 'accept_selected':
+            ids = request.POST.getlist('submission_ids')
+            qs = _external_submissions_for_user(request.user, ctx, request).filter(pk__in=ids)
+            if form_filter:
+                qs = qs.filter(form_id=form_filter)
+            count = 0
+            now = timezone.now()
+            for sub in qs:
+                if not sub.is_accepted:
+                    sub.is_accepted = True
+                    sub.accepted_at = now
+                    sub.accepted_by = request.user
+                    sub.save(update_fields=['is_accepted', 'accepted_at', 'accepted_by'])
+                    count += 1
+            redirect_url = reverse('portal:external_submission_list')
+            if form_filter:
+                redirect_url = f'{redirect_url}?form={form_filter}'
+            if count:
+                messages.success(request, f'Accepted {count} selected response(s).')
+            else:
+                messages.info(request, 'No pending responses were selected (or already accepted).')
+            return redirect(redirect_url)
+
+        if action == 'download_accepted_excel':
+            accepted = list(
+                _external_submissions_for_user(request.user, ctx, request)
+                .filter(is_accepted=True)
+                .select_related('form', 'form__semester')
+            )
+            if form_filter:
+                accepted = [s for s in accepted if str(s.form_id) == str(form_filter)]
+            if not accepted:
+                messages.warning(request, 'No accepted responses to download.')
+                redirect_url = reverse('portal:external_submission_list')
+                if form_filter:
+                    redirect_url = f'{redirect_url}?form={form_filter}'
+                return redirect(redirect_url)
+            content, filename = build_accepted_externals_excel(accepted)
+            response = HttpResponse(
+                content,
+                content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            )
+            response['Content-Disposition'] = f'attachment; filename="{filename}"'
+            return response
+
+        if action == 'upload_responses_excel':
+            upload = request.FILES.get('responses_excel')
+            target_form_id = request.POST.get('target_form') or form_filter
+            forms_qs = ExternalRegistrationForm.objects.all()
+            if ctx.get('semester'):
+                forms_qs = forms_qs.filter(semester=ctx['semester'])
+            elif not (request.user.is_superuser or request.user.role == User.Role.SUPER_ADMIN):
+                forms_qs = forms_qs.none()
+            reg_form = forms_qs.filter(pk=target_form_id).first() if target_form_id else forms_qs.order_by('-updated_at').first()
+            redirect_url = reverse('portal:external_submission_list')
+            if form_filter:
+                redirect_url = f'{redirect_url}?form={form_filter}'
+            elif reg_form:
+                redirect_url = f'{redirect_url}?form={reg_form.pk}'
+            if not reg_form:
+                messages.error(request, 'Select a registration form to import into.')
+                return redirect(redirect_url)
+            if not upload:
+                messages.error(request, 'Choose an Excel file to upload.')
+                return redirect(redirect_url)
+            try:
+                summary = import_external_responses_excel(reg_form, upload)
+            except ValueError as exc:
+                messages.error(request, str(exc))
+                return redirect(redirect_url)
+            except Exception:
+                messages.error(request, 'Could not read the Excel file. Use the Google Form responses format.')
+                return redirect(redirect_url)
+            msg = (
+                f'Imported into "{reg_form.title}": '
+                f'{summary["created"]} created, {summary["updated"]} updated'
+            )
+            if summary['skipped']:
+                msg += f', {summary["skipped"]} skipped'
+            messages.success(request, msg + '.')
+            for err in (summary.get('errors') or [])[:5]:
+                messages.warning(request, err)
+            return redirect(redirect_url)
+
     forms_qs = ExternalRegistrationForm.objects.all()
     if ctx.get('semester'):
         forms_qs = forms_qs.filter(semester=ctx['semester'])
     elif not (request.user.is_superuser or request.user.role == User.Role.SUPER_ADMIN):
         forms_qs = forms_qs.none()
+    accepted_count = submissions.filter(is_accepted=True).count()
     return render(request, 'portal/external/submissions_list.html', {
         'submissions': submissions,
         'registration_forms': forms_qs,
         'form_filter': form_filter,
         'semester': ctx.get('semester'),
+        'accepted_count': accepted_count,
     })
 
 
@@ -4282,18 +5077,79 @@ def external_submission_detail(request, pk):
     if not allowed:
         messages.error(request, 'You do not have access to this submission.')
         return redirect('portal:external_submission_list')
-    fields = submission.form.fields.all()
-    field_rows = []
-    for field in fields:
-        val = submission.field_data.get(field.field_name, '')
-        field_rows.append({
-            'field': field,
-            'value': val or '—',
-            'is_photo': field.field_type == ExternalRegistrationField.FieldType.PHOTO,
-        })
+
+    if request.method == 'POST' and request.POST.get('action') in ('accept', 'unaccept', 'unverify'):
+        action = request.POST.get('action')
+        if action == 'accept':
+            submission.is_accepted = True
+            submission.accepted_at = timezone.now()
+            submission.accepted_by = request.user
+            submission.save(update_fields=['is_accepted', 'accepted_at', 'accepted_by'])
+            messages.success(request, f'Accepted: {submission.display_name}.')
+        elif action == 'unverify':
+            if not submission.is_verified:
+                messages.info(request, 'This profile is not verified.')
+            else:
+                submission.is_verified = False
+                submission.verified_at = None
+                submission.save(update_fields=['is_verified', 'verified_at'])
+                messages.success(
+                    request,
+                    f'Unverified: {submission.display_name}. They must verify again from My Profile.',
+                )
+        else:
+            submission.is_accepted = False
+            submission.accepted_at = None
+            submission.accepted_by = None
+            submission.save(update_fields=['is_accepted', 'accepted_at', 'accepted_by'])
+            messages.info(request, f'Removed accept for: {submission.display_name}.')
+        return redirect('portal:external_submission_detail', pk=pk)
+
+    personal_keys = {
+        'sr_no', 'email_address', 'examiner_name_bank', 'examiner_name', 'available_date',
+        'qualification', 'organization', 'designation', 'experience', 'email', 'contact_no',
+        'subject', 'semester', 'address',
+    }
+    bank_keys = {
+        'bank_account_number', 'bank_name', 'ifsc_code', 'bank_branch',
+    }
+    travel_keys = {'ta_km_one_way', 'ta_amount', 'food_preference'}
+
+    personal_rows, bank_rows, travel_rows, other_rows = [], [], [], []
+    for field in submission.form.fields.all():
+        if field.field_type == ExternalRegistrationField.FieldType.PHOTO:
+            continue
+        val = (submission.field_data or {}).get(field.field_name, '')
+        row = {
+            'label': field.field_label,
+            'name': field.field_name,
+            'value': val if val not in (None, '') else '—',
+            'wide': field.field_name in ('experience', 'address'),
+        }
+        if field.field_name in personal_keys:
+            personal_rows.append(row)
+        elif field.field_name in bank_keys:
+            bank_rows.append(row)
+        elif field.field_name in travel_keys:
+            travel_rows.append(row)
+        else:
+            other_rows.append(row)
+
+    data = submission.field_data or {}
     return render(request, 'portal/external/submission_detail.html', {
         'submission': submission,
-        'field_rows': field_rows,
+        'personal_rows': personal_rows,
+        'bank_rows': bank_rows,
+        'travel_rows': travel_rows,
+        'other_rows': other_rows,
+        'photograph_url': submission.photograph_url,
+        'bank_passbook_url': submission.bank_passbook_url,
+        'examiner_name': submission.display_name,
+        'examiner_email': submission.display_email,
+        'examiner_contact': submission.display_contact,
+        'examiner_college': submission.display_college,
+        'examiner_subject': submission.display_subject,
+        'examiner_designation': (data.get('designation') or '').strip(),
     })
 
 
@@ -4427,13 +5283,76 @@ def ipe_invitation_letter(request):
             return _invitation_redirect(subject=selected_subject, dept=dept)
 
         if not selected_subject:
-            messages.error(request, 'Select a subject first, then upload the Excel.')
+            messages.error(request, 'Select a subject first, then generate letters.')
             return _invitation_redirect(dept=dept)
 
+        # Option 2: select accepted external responses (multi-checkbox)
+        if action == 'create_from_responses':
+            form = IPEInvitationCreateForm(request.POST, request.FILES)
+            selected_ids = request.POST.getlist('submission_ids')
+            if not selected_ids:
+                messages.error(request, 'Select at least one accepted external examiner.')
+                return _invitation_redirect(subject=selected_subject, dept=dept)
+            if not form.is_valid():
+                messages.error(request, 'Please fill all letter fields (Date, Sub, Practical Date, Branch, Exam Time).')
+            else:
+                semester = selected_subject.semester
+                accepted_qs = ExternalRegistrationSubmission.objects.filter(
+                    is_accepted=True,
+                    form__semester=semester,
+                    pk__in=selected_ids,
+                ).select_related('form', 'form__semester')
+                if request.user.role == User.Role.SEMESTER_ADMIN and ctx.get('semester'):
+                    accepted_qs = accepted_qs.filter(form__semester=ctx['semester'])
+                rows = []
+                for sub in accepted_qs.order_by('pk'):
+                    row = sub.as_invitation_row()
+                    if row.get('name'):
+                        rows.append(row)
+                if not rows:
+                    messages.error(request, 'No valid accepted examiners found for the selected semester.')
+                    return _invitation_redirect(subject=selected_subject, dept=dept)
+
+                department = dept or ctx.get('department')
+                batch = IPEInvitationBatch.objects.create(
+                    subject=selected_subject,
+                    department=department,
+                    letter_date=form.cleaned_data['letter_date'],
+                    subject_line=form.cleaned_data['subject_line'],
+                    subject_name=selected_subject.name,
+                    practical_date=form.cleaned_data['practical_date'],
+                    branch=form.cleaned_data['branch'],
+                    exam_time=form.cleaned_data['exam_time'],
+                    created_by=request.user,
+                )
+                IPEInvitationFaculty.objects.bulk_create([
+                    IPEInvitationFaculty(
+                        batch=batch,
+                        name=row['name'],
+                        designation=row['designation'],
+                        college_name=row['college_name'],
+                        city_state=row['city_state'],
+                        email=row['email'],
+                        sort_order=i,
+                    )
+                    for i, row in enumerate(rows)
+                ])
+                messages.success(
+                    request,
+                    f'Created invitation letters for {len(rows)} selected external examiner(s) — {selected_subject.name}.',
+                )
+                return _invitation_redirect(subject=selected_subject, dept=dept, batch=batch)
+            return _invitation_redirect(subject=selected_subject, dept=dept)
+
+        # Option 1: upload Excel
         form = IPEInvitationCreateForm(request.POST, request.FILES)
         if form.is_valid():
+            excel = form.cleaned_data.get('excel_file')
+            if not excel:
+                messages.error(request, 'Upload an Excel file, or use Select Externals below.')
+                return _invitation_redirect(subject=selected_subject, dept=dept)
             try:
-                rows = parse_invitation_excel(form.cleaned_data['excel_file'])
+                rows = parse_invitation_excel(excel)
             except ValueError as exc:
                 messages.error(request, str(exc))
             except Exception:
@@ -4441,8 +5360,6 @@ def ipe_invitation_letter(request):
             else:
                 department = dept or ctx.get('department')
                 subject_name = selected_subject.name
-                if selected_subject.code:
-                    subject_name = f'{selected_subject.name}'
                 batch = IPEInvitationBatch.objects.create(
                     subject=selected_subject,
                     department=department,
@@ -4452,7 +5369,7 @@ def ipe_invitation_letter(request):
                     practical_date=form.cleaned_data['practical_date'],
                     branch=form.cleaned_data['branch'],
                     exam_time=form.cleaned_data['exam_time'],
-                    excel_file=form.cleaned_data['excel_file'],
+                    excel_file=excel,
                     created_by=request.user,
                 )
                 IPEInvitationFaculty.objects.bulk_create([
@@ -4489,6 +5406,19 @@ def ipe_invitation_letter(request):
     if selected_batch is None and batches.exists():
         selected_batch = batches.first()
 
+    accepted_externals = []
+    if selected_subject:
+        accepted_qs = ExternalRegistrationSubmission.objects.filter(
+            is_accepted=True,
+            form__semester=selected_subject.semester,
+        ).select_related('form', 'form__semester')
+        if request.user.role == User.Role.SEMESTER_ADMIN and ctx.get('semester'):
+            accepted_qs = accepted_qs.filter(form__semester=ctx['semester'])
+        accepted_externals = sorted(
+            accepted_qs,
+            key=lambda s: (s.display_name.lower(), s.pk),
+        )
+
     return render(request, 'portal/invitation/letter.html', {
         'form': form,
         'batches': batches,
@@ -4496,6 +5426,7 @@ def ipe_invitation_letter(request):
         'signature': signature,
         'subjects': subjects,
         'selected_subject': selected_subject,
+        'accepted_externals': accepted_externals,
         **dept_filter_context(request.user, ctx, request, dept),
     })
 

@@ -126,9 +126,24 @@
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label fw-semibold" for="{{ gp_form.external_faculty_name.id_for_label }}">External Faculty Name</label>
+                        <label class="form-label fw-semibold" for="{{ gp_form.external_faculty_name.id_for_label }}">External Faculty Name (Outside)</label>
                         {{ gp_form.external_faculty_name }}
+                        <div class="form-text">From another college — fill this <strong>or</strong> Already in College below.</div>
                         {% if gp_form.external_faculty_name.errors %}<div class="text-danger small">{{ gp_form.external_faculty_name.errors }}</div>{% endif %}
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold" for="{{ gp_form.external_email.id_for_label }}">Email ID (External — Outside)</label>
+                        {{ gp_form.external_email }}
+                        <div class="form-text">Required when Outside name is filled — used as login username.</div>
+                        {% if gp_form.external_email.errors %}<div class="text-danger small">{{ gp_form.external_email.errors }}</div>{% endif %}
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold" for="{{ gp_form.external_in_college.id_for_label }}">External Faculty Name (Already in College)</label>
+                        {{ gp_form.external_in_college }}
+                        <div class="form-text">College faculty as external. Login = their email (Generate Logins after saving email if needed).</div>
+                        {% if gp_form.external_in_college.errors %}<div class="text-danger small">{{ gp_form.external_in_college.errors }}</div>{% endif %}
                     </div>
 
                     <div class="mb-3">

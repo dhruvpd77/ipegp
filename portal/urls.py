@@ -8,6 +8,8 @@ urlpatterns = [
     path('become-external/', views.become_external, name='become_external'),
     path('become-external/success/', views.become_external_success, name='become_external_success'),
     path('become-external/<int:form_pk>/', views.become_external, name='become_external_form'),
+    path('become-external/<int:form_pk>/returning/', views.become_external_returning, name='become_external_returning'),
+    path('become-external/<int:form_pk>/register/', views.become_external_register, name='become_external_register'),
     path('login/', views.login_view, name='login'),
     path('login/<str:role>/', views.login_view, name='login_role'),
     path('change-password/', views.change_password, name='change_password'),
@@ -84,6 +86,7 @@ urlpatterns = [
     path('duty/external/email-all/', views.faculty_duty_email_credentials_all, name='faculty_duty_email_credentials_all'),
     path('duty-gp/', views.faculty_duty_gp, name='faculty_duty_gp'),
     path('duty-gp/<int:pk>/delete/', views.faculty_duty_gp_delete, name='faculty_duty_gp_delete'),
+    path('reports/', views.duty_report, name='duty_report'),
 
     # Syllabus & Papers
     path('syllabus-papers/', views.syllabus_papers_manage, name='syllabus_papers_manage'),
@@ -100,6 +103,7 @@ urlpatterns = [
 
     # Student portal
     path('profile/', views.student_profile, name='student_profile'),
+    path('external-profile/', views.external_faculty_profile, name='external_faculty_profile'),
     path('gp/', views.gp_project, name='gp_project'),
     path('gp/<int:group_pk>/edit/', views.gp_group_edit, name='gp_group_edit'),
     path('gp/<int:group_pk>/delete/', views.gp_group_delete, name='gp_group_delete'),
@@ -137,4 +141,6 @@ urlpatterns = [
     path('external-forms/<int:pk>/delete/', views.external_form_delete, name='external_form_delete'),
     path('external-submissions/', views.external_submission_list, name='external_submission_list'),
     path('external-submissions/<int:pk>/', views.external_submission_detail, name='external_submission_detail'),
+    path('external-history/', views.external_history_list, name='external_history_list'),
+    path('external-history/<int:pk>/', views.external_history_detail, name='external_history_detail'),
 ]

@@ -1,0 +1,167 @@
+{% extends 'portal/base.html' %}
+{% load static %}
+{% block title %}My Profile{% endblock %}
+{% block content %}
+
+{% include 'portal/includes/section_header.html' with icon='person-badge' title='My Profile' subtitle='Update registration details & photo — changes appear in Download Accepted Excel' %}
+
+{% if registration_matched and profile_form %}
+<form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save_profile">
+    <div class="row g-4">
+        <div class="col-lg-4">
+            <div class="portal-card text-center">
+                <div class="portal-card-body py-4">
+                    {% if photo_url %}
+                    <img src="{{ photo_url }}" alt="Profile photograph" class="rounded mb-3"
+                         style="width:140px;height:160px;object-fit:cover;border:2px solid #e2e8f0;">
+                    <div class="small text-muted mb-2">Recent / Profile photo</div>
+                    {% else %}
+                    <div class="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center fw-bold mb-2"
+                         style="width:88px;height:88px;font-size:2rem;">
+                        {{ faculty.name|first|upper }}
+                    </div>
+                    <div class="alert alert-warning py-2 small mb-3 text-start">
+                        <strong>No photo yet.</strong> Upload your recent passport-size photograph below (used as profile photo).
+                    </div>
+                    {% endif %}
+                    <h4 class="fw-bold mb-1">{{ faculty.name }}</h4>
+                    <p class="text-muted small mb-2">{{ faculty.email|default:user.username }}</p>
+                    <span class="badge bg-primary">External Examiner</span>
+                    {% if faculty.department %}
+                    <span class="badge bg-secondary ms-1">{{ faculty.department.name }}</span>
+                    {% endif %}
+
+                    <div class="mt-3 pt-3 border-top text-start">
+                        <div class="fw-semibold small mb-1"><i class="bi bi-camera"></i> Recent / Profile Photograph</div>
+                        <p class="small text-muted mb-2">Same photo for registration &amp; profile. Leave blank to keep current.</p>
+                        {% for field in profile_form %}
+                            {% if field.field.widget.input_type == 'file' %}
+                            <div class="mb-2">
+                                <label class="form-label small" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                                {{ field }}
+                                {% for e in field.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+                            </div>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+
+                    <div class="mt-3 pt-3 border-top">
+                        {% if submission.is_verified %}
+                        <span class="badge bg-success fs-6 px-3 py-2">
+                            <i class="bi bi-shield-check me-1"></i> Verified
+                        </span>
+                        <div class="small text-muted mt-2">
+                            Verified on {{ submission.verified_at|date:"d M Y, H:i" }}
+                        </div>
+                        {% else %}
+                        <p class="small text-muted mb-0">Save edits first, then use Verify below.</p>
+                        {% endif %}
+                        {% if submission.profile_updated_at %}
+                        <div class="small text-muted mt-2">
+                            Last updated {{ submission.profile_updated_at|date:"d M Y, H:i" }}
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-8">
+            <div class="portal-card">
+                <div class="portal-card-header d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-card-list"></i> Registration Details</span>
+                    {% if submission.is_verified %}
+                    <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Verified · {{ submission.verified_at|date:"d M Y, H:i" }}</span>
+                    {% endif %}
+                </div>
+                <div class="portal-card-body">
+                    <p class="text-muted small mb-3">
+                        Form: {{ submission.form.title }} ·
+                        Semester: {{ submission.form.semester.name }} ·
+                        Submitted {{ submission.submitted_at|date:"d M Y, H:i" }}.
+                        Edit and <strong>Save Profile</strong> — admin Excel download uses the latest values.
+                    </p>
+                    <div class="row g-3">
+                        {% for field in profile_form %}
+                        {% if field.field.widget.input_type != 'file' %}
+                        <div class="col-md-6">
+                            <div class="profile-field-card">
+                                <label class="label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>
+                                {{ field }}
+                                {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                                {% for e in field.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+                        {% endfor %}
+                    </div>
+                    <div class="mt-3 d-flex flex-wrap gap-2">
+                        <button type="submit" class="btn btn-primary-custom">
+                            <i class="bi bi-save"></i> Save Profile
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+
+{% if not submission.is_verified %}
+<div class="mt-3">
+    <form method="post" class="d-inline">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="verify">
+        <button type="submit" class="btn btn-success"
+                onclick="return confirm('Confirm that all registration details on this profile are correct?');">
+            <i class="bi bi-shield-check"></i> Verify Profile
+        </button>
+    </form>
+</div>
+{% endif %}
+
+{% else %}
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="portal-card text-center">
+            <div class="portal-card-body py-4">
+                <div class="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center fw-bold mb-3"
+                     style="width:88px;height:88px;font-size:2rem;">
+                    {{ faculty.name|first|upper }}
+                </div>
+                <div class="small text-muted mb-2">Photograph: N/A</div>
+                <h4 class="fw-bold mb-1">{{ faculty.name }}</h4>
+                <p class="text-muted small mb-2">{{ faculty.email|default:user.username }}</p>
+                <span class="badge bg-primary">External Examiner</span>
+                <div class="mt-3 pt-3 border-top">
+                    <span class="badge bg-secondary">Not linked to registration</span>
+                    <p class="small text-muted mt-2 mb-0">Duty name/email does not match a Become External / Excel response.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-8">
+        <div class="portal-card">
+            <div class="portal-card-header">
+                <span><i class="bi bi-card-list"></i> Registration Details</span>
+                <span class="badge bg-secondary">N/A</span>
+            </div>
+            <div class="portal-card-body">
+                <p class="text-muted small mb-3">No matching response — details shown as <strong>N/A</strong>.</p>
+                <div class="row g-3">
+                    {% for row in field_rows %}
+                    <div class="col-md-6">
+                        <div class="profile-field-card">
+                            <div class="label">{{ row.label }}</div>
+                            <div class="value text-muted">{{ row.value }}</div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

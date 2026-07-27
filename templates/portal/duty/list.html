@@ -20,9 +20,11 @@
                 {% else %}
                 <p class="small text-muted mb-3">
                     Upload Excel with columns:
-                    <strong>subject, internal faculty, External Faculty Name, Batch, Duty Date, Time Slot, Email id</strong>
-                    (optional Room). Dates like <code>20-07-2026</code> are supported.
-                    External email is saved for login username.
+                    <strong>subject, internal faculty, External Faculty Name</strong>
+                    <em>or</em> <strong>External Faculty Name (already in college)</strong>,
+                    <strong>Batch, Duty Date, Time Slot, Email id</strong> (optional Room).
+                    Fill <em>either</em> outside external name (+ email for login) <em>or</em> already-in-college faculty name.
+                    Dates like <code>20-07-2026</code> are supported.
                 </p>
                 <form method="post" enctype="multipart/form-data">
                     {% csrf_token %}
@@ -58,21 +60,44 @@
 
                 {% if external_without_login %}
                 <hr>
-                <h6 class="fw-semibold small mb-2">External Examiners — No Login Yet</h6>
-                <p class="small text-muted mb-2">Username will be the examiner’s <strong>email ID</strong>. Add email before generating.</p>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <h6 class="fw-semibold small mb-0">External Examiners — No Login Yet</h6>
+                    <form method="post" class="d-inline"
+                          onsubmit="return confirm('Remove ALL external examiners without login from this department? Their duties (if any) will also be removed.');">
+                        {% csrf_token %}
+                        <input type="hidden" name="form_type" value="clear_externals_without_login">
+                        <input type="hidden" name="department_id" value="{{ department.pk }}">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                            <i class="bi bi-trash"></i> Clear all
+                        </button>
+                    </form>
+                </div>
+                <p class="small text-muted mb-2">Username will be the examiner’s <strong>email ID</strong>. Add email before generating. Use Remove / Clear all if these names are leftover from an old import.</p>
                 <ul class="small mb-2 list-unstyled">
                 {% for f in external_without_login %}
                     <li class="mb-2">
                         <div class="fw-semibold">{{ f.name }} <span class="text-muted">({{ f.mentor_code }})</span></div>
-                        <form method="post" class="d-flex flex-wrap gap-1 align-items-center mt-1">
-                            {% csrf_token %}
-                            <input type="hidden" name="form_type" value="save_external_email">
-                            <input type="hidden" name="faculty_id" value="{{ f.pk }}">
-                            <input type="hidden" name="department_id" value="{{ department.pk }}">
-                            <input type="email" name="email" class="form-control form-control-sm" style="width:210px;"
-                                   value="{{ f.email }}" placeholder="email@example.com" required>
-                            <button type="submit" class="btn btn-sm btn-outline-secondary">Save email</button>
-                        </form>
+                        <div class="d-flex flex-wrap gap-1 align-items-center mt-1">
+                            <form method="post" class="d-flex flex-wrap gap-1 align-items-center">
+                                {% csrf_token %}
+                                <input type="hidden" name="form_type" value="save_external_email">
+                                <input type="hidden" name="faculty_id" value="{{ f.pk }}">
+                                <input type="hidden" name="department_id" value="{{ department.pk }}">
+                                <input type="email" name="email" class="form-control form-control-sm" style="width:210px;"
+                                       value="{{ f.email }}" placeholder="email@example.com" required>
+                                <button type="submit" class="btn btn-sm btn-outline-secondary">Save email</button>
+                            </form>
+                            <form method="post" class="d-inline"
+                                  onsubmit="return confirm('Remove {{ f.name }} from this department?');">
+                                {% csrf_token %}
+                                <input type="hidden" name="form_type" value="remove_external_without_login">
+                                <input type="hidden" name="faculty_id" value="{{ f.pk }}">
+                                <input type="hidden" name="department_id" value="{{ department.pk }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Remove">
+                                    <i class="bi bi-x-lg"></i> Remove
+                                </button>
+                            </form>
+                        </div>
                     </li>
                 {% endfor %}
                 </ul>
@@ -158,15 +183,22 @@
                         {% if duty_form.internal_faculty_other.errors %}<div class="text-danger small">{{ duty_form.internal_faculty_other.errors }}</div>{% endif %}
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">External Faculty Name</label>
+                        <label class="form-label">External Faculty Name (Outside)</label>
                         {{ duty_form.external_faculty_name }}
+                        <div class="form-text">From another college — fill this <strong>or</strong> Already in College below.</div>
                         {% if duty_form.external_faculty_name.errors %}<div class="text-danger small">{{ duty_form.external_faculty_name.errors }}</div>{% endif %}
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Email ID (External)</label>
+                        <label class="form-label">Email ID (External — Outside)</label>
                         {{ duty_form.external_email }}
-                        <div class="form-text">Used as login username for the external examiner.</div>
+                        <div class="form-text">Required when Outside name is filled — used as login username.</div>
                         {% if duty_form.external_email.errors %}<div class="text-danger small">{{ duty_form.external_email.errors }}</div>{% endif %}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">External Faculty Name (Already in College)</label>
+                        {{ duty_form.external_in_college }}
+                        <div class="form-text">College faculty assigned as external for this duty. Login username = their email (add email if missing, then Generate Logins).</div>
+                        {% if duty_form.external_in_college.errors %}<div class="text-danger small">{{ duty_form.external_in_college.errors }}</div>{% endif %}
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Batch</label>

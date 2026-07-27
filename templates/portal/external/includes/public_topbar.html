@@ -1,0 +1,15 @@
+{% load static %}
+<header class="cx-topbar">
+    <div class="cx-topbar-brand">
+        <img src="{% static 'images/lju-logo.png' %}" alt="LJ University" class="cx-topbar-logo">
+        <span class="cx-topbar-divider" aria-hidden="true"></span>
+        <img src="{% static 'images/ljiet-logo-sif.png' %}" alt="LJIET" class="cx-topbar-logo cx-topbar-logo-sm">
+        <div class="cx-topbar-copy">
+            <strong>IPE / GP Portal</strong>
+            <span>{{ topbar_subtitle|default:"LJ Institute of Engineering & Technology" }}</span>
+        </div>
+    </div>
+    <a href="{% url 'portal:home' %}" class="cx-topbar-signin">
+        <i class="bi bi-box-arrow-in-right"></i> Sign In
+    </a>
+</header>

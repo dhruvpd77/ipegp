@@ -136,6 +136,12 @@ class Faculty(models.Model):
     mentor_code = models.CharField(max_length=50, blank=True)
     email = models.EmailField(blank=True)
     phone = models.CharField(max_length=15, blank=True)
+    college_name = models.CharField(
+        max_length=300,
+        blank=True,
+        default='',
+        help_text='College / organization (mainly for external examiners).',
+    )
     department = models.ForeignKey(Department, on_delete=models.CASCADE, related_name='faculty_members')
     is_external = models.BooleanField(
         default=False,
@@ -487,6 +493,24 @@ class ExternalRegistrationSubmission(models.Model):
     form = models.ForeignKey(ExternalRegistrationForm, on_delete=models.CASCADE, related_name='submissions')
     field_data = models.JSONField(default=dict)
     submitted_at = models.DateTimeField(auto_now_add=True)
+    is_accepted = models.BooleanField(
+        default=False,
+        help_text='Accepted responses can be used for invitation letters and Excel export.',
+    )
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    accepted_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='external_submissions_accepted',
+    )
+    is_verified = models.BooleanField(
+        default=False,
+        help_text='External examiner verified their registration details on their profile.',
+    )
+    verified_at = models.DateTimeField(null=True, blank=True)
+    profile_updated_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text='Last time the examiner updated details from My Profile.',
+    )
 
     class Meta:
         ordering = ['-submitted_at']
@@ -497,6 +521,151 @@ class ExternalRegistrationSubmission(models.Model):
 
     def display_value(self, field_name):
         return self.field_data.get(field_name, '—')
+
+    @property
+    def display_name(self):
+        data = self.field_data or {}
+        return (data.get('examiner_name_bank') or data.get('examiner_name') or f'Submission #{self.pk}').strip()
+
+    @property
+    def display_college(self):
+        data = self.field_data or {}
+        return (data.get('organization') or data.get('college_name') or '').strip()
+
+    @property
+    def display_email(self):
+        """Prefer Email Address (unique ID), then Email contact field."""
+        data = self.field_data or {}
+        return (data.get('email_address') or data.get('email') or '').strip()
+
+    @property
+    def display_contact(self):
+        return ((self.field_data or {}).get('contact_no') or '').strip()
+
+    @property
+    def display_subject(self):
+        data = self.field_data or {}
+        return (
+            data.get('subject')
+            or data.get('subject_name')
+            or data.get('preferred_subject')
+            or ''
+        ).strip()
+
+    def as_invitation_row(self):
+        """Map response fields to invitation letter Excel-style row."""
+        data = self.field_data or {}
+        return {
+            'name': self.display_name,
+            'designation': (data.get('designation') or '').strip(),
+            'college_name': self.display_college,
+            'city_state': (data.get('city_state') or data.get('address') or '').strip(),
+            'email': self.display_email,
+        }
+
+    @property
+    def photograph_path(self):
+        data = self.field_data or {}
+        return (data.get('photograph') or data.get('photo') or '').strip()
+
+    @property
+    def bank_passbook_path(self):
+        return ((self.field_data or {}).get('bank_passbook_photo') or '').strip()
+
+    def media_url(self, path):
+        """Build /media/ URL from stored field_data path."""
+        if not path:
+            return ''
+        clean = str(path).strip().lstrip('/')
+        if clean.startswith('media/'):
+            clean = clean[6:]
+        return f'/media/{clean}'
+
+    @property
+    def photograph_url(self):
+        return self.media_url(self.photograph_path)
+
+    @property
+    def bank_passbook_url(self):
+        return self.media_url(self.bank_passbook_path)
+
+
+class PermanentExternalProfile(models.Model):
+    """
+    Permanent store of verified external examiner details (unique by email).
+    Used for History of External and returning-examiner prefill on Become External.
+    """
+    email = models.EmailField(unique=True, db_index=True)
+    name = models.CharField(max_length=200, blank=True)
+    college_name = models.CharField(max_length=300, blank=True)
+    contact_no = models.CharField(max_length=30, blank=True)
+    designation = models.CharField(max_length=200, blank=True)
+    subject = models.CharField(max_length=200, blank=True)
+    field_data = models.JSONField(default=dict, blank=True)
+    photograph = models.CharField(max_length=500, blank=True)
+    bank_passbook_photo = models.CharField(max_length=500, blank=True)
+    first_verified_at = models.DateTimeField(null=True, blank=True)
+    last_verified_at = models.DateTimeField(null=True, blank=True)
+    last_submission = models.ForeignKey(
+        ExternalRegistrationSubmission,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='permanent_profiles',
+    )
+    times_registered = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['name', 'email']
+        verbose_name = 'Permanent External Profile'
+        verbose_name_plural = 'Permanent External Profiles'
+
+    def __str__(self):
+        return f'{self.name or self.email} ({self.email})'
+
+    def media_url(self, path):
+        if not path:
+            return ''
+        clean = str(path).strip().lstrip('/')
+        if clean.startswith('media/'):
+            clean = clean[6:]
+        return f'/media/{clean}'
+
+    @property
+    def photograph_url(self):
+        return self.media_url(self.photograph or (self.field_data or {}).get('photograph', ''))
+
+    @property
+    def bank_passbook_url(self):
+        return self.media_url(
+            self.bank_passbook_photo or (self.field_data or {}).get('bank_passbook_photo', '')
+        )
+
+    @property
+    def display_email(self):
+        return self.email
+
+    @property
+    def display_name(self):
+        return self.name or self.email
+
+    @property
+    def display_college(self):
+        return self.college_name or (self.field_data or {}).get('organization', '')
+
+    @property
+    def display_contact(self):
+        return self.contact_no or (self.field_data or {}).get('contact_no', '')
+
+    @property
+    def display_subject(self):
+        return self.subject or (self.field_data or {}).get('subject', '')
+
+    @property
+    def display_designation(self):
+        return self.designation or (self.field_data or {}).get('designation', '')
 
 
 class FacultySubjectAssignment(models.Model):
@@ -568,6 +737,15 @@ class FacultyDutyAssignment(models.Model):
         User, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='duty_marks_locked',
     )
+    final_locked = models.BooleanField(
+        default=False,
+        help_text='Admin Save and Final Lock — hides this duty from external faculty Marks Entry.',
+    )
+    final_locked_at = models.DateTimeField(null=True, blank=True)
+    final_locked_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='duty_final_locked',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -616,6 +794,15 @@ class GPDutyAssignment(models.Model):
     marks_locked_by = models.ForeignKey(
         User, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='gp_duty_marks_locked',
+    )
+    final_locked = models.BooleanField(
+        default=False,
+        help_text='Admin Save and Final Lock — hides this duty from external faculty Marks Entry.',
+    )
+    final_locked_at = models.DateTimeField(null=True, blank=True)
+    final_locked_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='gp_duty_final_locked',
     )
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)

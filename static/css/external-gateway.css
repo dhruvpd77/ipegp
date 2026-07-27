@@ -1,0 +1,290 @@
+/* spacing helper for labels after selects in returning form */
+.egw-label.mt-3 { margin-top: 1.1rem; }
+
+.egw-card {
+    background: #ffffff;
+    border-radius: 22px;
+    overflow: hidden;
+    box-shadow: 0 28px 60px rgba(15, 23, 42, 0.24), 0 0 0 1px rgba(255,255,255,0.22);
+    border: 1px solid rgba(255,255,255,0.24);
+}
+
+.egw-head {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    padding: 1.35rem 1.5rem;
+    background: linear-gradient(135deg, #162033 0%, #1d3557 52%, #233a5e 100%);
+    color: #fff;
+    position: relative;
+}
+.egw-head.success {
+    background: linear-gradient(135deg, #162033 0%, #243b6b 48%, #2b2f88 100%);
+}
+.egw-head::after {
+    content: "";
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: 4px;
+    background: linear-gradient(90deg, #22c55e, #10b981, #34d399, #6ee7b7);
+}
+.egw-head h2 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 800;
+}
+.egw-head p {
+    margin: 0.25rem 0 0;
+    font-size: 0.85rem;
+    opacity: 0.88;
+}
+.egw-head-ico {
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    font-size: 1.45rem;
+    background: rgba(255,255,255,0.10);
+    border: 1px solid rgba(255,255,255,0.18);
+    flex-shrink: 0;
+}
+
+.egw-body {
+    padding: 1.45rem 1.55rem 1.65rem;
+    background: #ffffff;
+}
+
+.egw-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    margin-bottom: 1.25rem;
+}
+.egw-step {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.4rem 0.75rem;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #64748b;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+.egw-step span {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: #cbd5e1;
+    color: #0f172a;
+    font-size: 0.72rem;
+}
+.egw-step.active {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+}
+.egw-step.active span {
+    background: linear-gradient(145deg, #2563eb, #1d4ed8);
+    color: #fff;
+}
+.egw-step.done {
+    background: #f0fdf4;
+    color: #166534;
+}
+.egw-step.done span {
+    background: #16a34a;
+    color: #fff;
+}
+
+.egw-lead {
+    margin: 0 0 1.2rem;
+    color: #475569;
+    font-size: 0.95rem;
+    line-height: 1.55;
+}
+
+.egw-label {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 750;
+    color: #334155;
+    margin-bottom: 0.4rem;
+}
+
+.egw-input-row {
+    position: relative;
+    margin-bottom: 1rem;
+}
+.egw-input-row i {
+    position: absolute;
+    left: 0.95rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #64748b;
+}
+.egw-input {
+    width: 100%;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 0.85rem 1rem;
+    font-size: 1rem;
+    font-family: inherit;
+    background: #f8fafc;
+    color: #0f172a;
+    min-height: 50px;
+}
+.egw-input-row .egw-input { padding-left: 2.6rem; }
+.egw-input:focus {
+    outline: none;
+    border-color: #10b981;
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18);
+    background: #fff;
+}
+.egw-select { appearance: auto; }
+
+.egw-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+    margin-top: 0.35rem;
+    padding: 0.95rem 1.25rem;
+    border: none;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #10b981 0%, #12a150 100%);
+    color: #fff;
+    font-weight: 800;
+    font-size: 1rem;
+    cursor: pointer;
+    box-shadow: 0 14px 28px rgba(16, 185, 129, 0.28);
+}
+.egw-btn:hover { filter: brightness(1.04); }
+
+.egw-actions { margin-top: 1rem; }
+
+.egw-note {
+    margin-top: 1.15rem;
+    padding: 0.85rem 1rem;
+    border-radius: 12px;
+    background: linear-gradient(90deg, #f8fafc, #fdfdfd);
+    border: 1px solid #e5e7eb;
+    color: #64748b;
+    font-size: 0.84rem;
+    line-height: 1.45;
+    display: flex;
+    gap: 0.55rem;
+}
+.egw-note i { color: #2563eb; margin-top: 0.1rem; }
+
+.egw-link-btn {
+    background: none;
+    border: none;
+    color: #64748b;
+    font-weight: 700;
+    font-size: 0.88rem;
+    cursor: pointer;
+    padding: 0;
+}
+.egw-link-btn:hover { color: #0d2f4f; }
+
+.egw-profile-preview {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    padding: 1rem;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
+    border: 1px solid #dbe4f0;
+    margin-bottom: 1.15rem;
+}
+.egw-preview-photo {
+    width: 72px;
+    height: 90px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 2px solid #c7d2fe;
+}
+.egw-preview-fallback {
+    width: 72px;
+    height: 90px;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    font-size: 1.8rem;
+    font-weight: 800;
+    background: linear-gradient(145deg, #1d3557, #2b2f88);
+    color: #fff;
+}
+.egw-preview-name {
+    font-size: 1.1rem;
+    font-weight: 800;
+    color: #0f172a;
+}
+.egw-preview-meta {
+    font-size: 0.85rem;
+    color: #64748b;
+    margin-top: 0.15rem;
+}
+
+/* ──────────────────────────────────────────────
+   RESPONSIVE — Mobile (≤640px)
+────────────────────────────────────────────── */
+@media (max-width: 640px) {
+    .egw-card { border-radius: 16px; }
+
+    .egw-head {
+        padding: 1rem;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+    }
+    .egw-head h2 { font-size: 1.05rem; }
+    .egw-head p { font-size: 0.78rem; }
+    .egw-head-ico {
+        width: 42px;
+        height: 42px;
+        font-size: 1.2rem;
+        border-radius: 10px;
+    }
+
+    .egw-body { padding: 1rem; }
+
+    .egw-steps {
+        gap: 0.4rem;
+        margin-bottom: 1rem;
+    }
+    .egw-step {
+        font-size: 0.72rem;
+        padding: 0.35rem 0.6rem;
+    }
+    .egw-step span {
+        width: 18px;
+        height: 18px;
+        font-size: 0.65rem;
+    }
+
+    .egw-lead { font-size: 0.88rem; }
+
+    .egw-input { font-size: 0.95rem; padding: 0.75rem 0.9rem; }
+    .egw-input-row .egw-input { padding-left: 2.3rem; }
+
+    .egw-btn { font-size: 0.95rem; padding: 0.88rem 1rem; }
+
+    .egw-profile-preview {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.75rem;
+    }
+    .egw-preview-photo,
+    .egw-preview-fallback {
+        width: 60px;
+        height: 76px;
+    }
+    .egw-preview-name { font-size: 1rem; }
+
+    .egw-note { font-size: 0.8rem; padding: 0.75rem; }
+}

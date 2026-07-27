@@ -1,0 +1,116 @@
+{% extends 'portal/base.html' %}
+{% block title %}{{ profile.display_name }} — External History{% endblock %}
+{% block content %}
+
+<div class="exd-page">
+    <div class="exd-toolbar">
+        <a href="{% url 'portal:external_history_list' %}" class="exd-back">
+            <i class="bi bi-arrow-left"></i> History of External
+        </a>
+    </div>
+
+    <div class="exd-hero">
+        <div class="exd-hero-main">
+            <div class="exd-avatar-wrap">
+                {% if photograph_url %}
+                <a href="{{ photograph_url }}" target="_blank" rel="noopener" class="exd-avatar-link">
+                    <img src="{{ photograph_url }}" alt="Photo" class="exd-avatar">
+                </a>
+                {% else %}
+                <div class="exd-avatar exd-avatar-fallback">{{ profile.display_name|first|upper }}</div>
+                {% endif %}
+            </div>
+            <div class="exd-identity">
+                <div class="exd-kicker">Permanent External History</div>
+                <h1 class="exd-name">{{ profile.display_name }}</h1>
+                <p class="exd-role">
+                    {% if profile.display_designation %}{{ profile.display_designation }}{% endif %}
+                    {% if profile.display_designation and profile.display_college %} · {% endif %}
+                    {{ profile.display_college }}
+                </p>
+                <div class="exd-meta-chips">
+                    <span class="exd-chip"><i class="bi bi-envelope"></i> {{ profile.email }}</span>
+                    {% if profile.display_contact %}
+                    <span class="exd-chip"><i class="bi bi-telephone"></i> {{ profile.display_contact }}</span>
+                    {% endif %}
+                    {% if profile.display_subject %}
+                    <span class="exd-chip accent"><i class="bi bi-journal-text"></i> {{ profile.display_subject }}</span>
+                    {% endif %}
+                </div>
+                <div class="exd-status-row">
+                    <span class="exd-status verified"><i class="bi bi-shield-check"></i> Permanently Stored</span>
+                    <span class="exd-status excel">Registered {{ profile.times_registered }} time{{ profile.times_registered|pluralize }}</span>
+                </div>
+            </div>
+        </div>
+        <div class="exd-hero-side">
+            {% if profile.first_verified_at %}
+            <div class="exd-info-tile">
+                <div class="exd-info-label">First Verified</div>
+                <div class="exd-info-value">{{ profile.first_verified_at|date:"d M Y" }}<span>{{ profile.first_verified_at|date:"H:i" }}</span></div>
+            </div>
+            {% endif %}
+            {% if profile.last_verified_at %}
+            <div class="exd-info-tile">
+                <div class="exd-info-label">Last Verified</div>
+                <div class="exd-info-value">{{ profile.last_verified_at|date:"d M Y" }}<span>{{ profile.last_verified_at|date:"H:i" }}</span></div>
+            </div>
+            {% endif %}
+            <div class="exd-info-tile">
+                <div class="exd-info-label">Updated</div>
+                <div class="exd-info-value">{{ profile.updated_at|date:"d M Y" }}<span>{{ profile.updated_at|date:"H:i" }}</span></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="exd-section">
+        <div class="exd-section-head">
+            <div class="exd-section-ico docs"><i class="bi bi-images"></i></div>
+            <div>
+                <h2>Documents</h2>
+                <p>Passport photograph and bank passbook on file</p>
+            </div>
+        </div>
+        <div class="exd-docs-grid">
+            <div class="exd-doc-card">
+                <div class="exd-doc-label">Passport Photo</div>
+                {% if photograph_url %}
+                <a href="{{ photograph_url }}" target="_blank" class="exd-doc-frame passport"><img src="{{ photograph_url }}" alt=""></a>
+                {% else %}
+                <div class="exd-doc-empty passport"><i class="bi bi-person-bounding-box"></i><span>Not on file</span></div>
+                {% endif %}
+            </div>
+            <div class="exd-doc-card">
+                <div class="exd-doc-label">Bank Passbook</div>
+                {% if bank_passbook_url %}
+                <a href="{{ bank_passbook_url }}" target="_blank" class="exd-doc-frame passbook"><img src="{{ bank_passbook_url }}" alt=""></a>
+                {% else %}
+                <div class="exd-doc-empty passbook"><i class="bi bi-bank"></i><span>Not on file</span></div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="exd-section">
+        <div class="exd-section-head">
+            <div class="exd-section-ico personal"><i class="bi bi-card-list"></i></div>
+            <div>
+                <h2>Stored Profile Details</h2>
+                <p>Latest verified field data permanently saved</p>
+            </div>
+        </div>
+        <div class="exd-fields">
+            {% for row in field_rows %}
+            <div class="exd-field">
+                <div class="exd-field-label">{{ row.label }}</div>
+                <div class="exd-field-value{% if row.value == '—' %} empty{% endif %}">{{ row.value }}</div>
+            </div>
+            {% empty %}
+            <div class="exd-field wide">
+                <div class="exd-field-value empty">No detailed field data stored yet.</div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

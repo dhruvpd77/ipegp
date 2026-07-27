@@ -1,41 +1,250 @@
 {% extends 'portal/base.html' %}
 {% load static %}
-{% block title %}Submission Detail{% endblock %}
-{% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/external-form.css' %}">
-{% endblock %}
+{% block title %}{{ examiner_name }} — External Response{% endblock %}
 {% block content %}
 
-<div class="page-actions">
-    <a href="{% url 'portal:external_submission_list' %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left"></i> Back to Responses</a>
-</div>
+<div class="exd-page">
 
-<div class="portal-card">
-    <div class="portal-card-header">
-        <i class="bi bi-person-badge"></i>
-        {{ submission.field_data.examiner_name_bank|default:"External Examiner" }}
-        <span class="badge bg-light text-dark ms-2">{{ submission.form.semester.name }}</span>
+    {# ── Top bar ── #}
+    <div class="exd-toolbar">
+        <a href="{% url 'portal:external_submission_list' %}" class="exd-back">
+            <i class="bi bi-arrow-left"></i> Responses
+        </a>
+        <div class="exd-toolbar-actions">
+            {% if submission.is_accepted %}
+            <form method="post" class="d-inline">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="unaccept">
+                <button type="submit" class="btn btn-sm btn-outline-secondary">Unaccept</button>
+            </form>
+            {% else %}
+            <form method="post" class="d-inline">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="accept">
+                <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-check2"></i> Accept</button>
+            </form>
+            {% endif %}
+            {% if submission.is_verified %}
+            <form method="post" class="d-inline">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="unverify">
+                <button type="submit" class="btn btn-sm btn-outline-primary"
+                        onclick="return confirm('Unverify this profile? The examiner must verify again from My Profile.');">
+                    <i class="bi bi-shield-x"></i> Unverify
+                </button>
+            </form>
+            {% endif %}
+        </div>
     </div>
-    <div class="portal-card-body">
-        <p class="text-muted small mb-4">
-            Submitted {{ submission.submitted_at|date:"d M Y, H:i" }} · Form: {{ submission.form.title }}
-        </p>
-        <div class="row g-3">
-            {% for row in field_rows %}
-            <div class="col-md-6">
-                <div class="profile-field-card">
-                    <div class="label">{{ row.field.field_label }}</div>
-                    <div class="value">
-                        {% if row.is_photo and row.value != '—' %}
-                        <img src="/media/{{ row.value }}" alt="Photograph" class="ext-photo-preview mt-1">
-                        {% else %}
-                        {{ row.value }}
-                        {% endif %}
-                    </div>
+
+    {# ── Profile hero ── #}
+    <div class="exd-hero">
+        <div class="exd-hero-main">
+            <div class="exd-avatar-wrap">
+                {% if photograph_url %}
+                <a href="{{ photograph_url }}" target="_blank" rel="noopener" class="exd-avatar-link" title="Open passport photo">
+                    <img src="{{ photograph_url }}" alt="Passport photo" class="exd-avatar">
+                </a>
+                {% else %}
+                <div class="exd-avatar exd-avatar-fallback">{{ examiner_name|first|upper }}</div>
+                {% endif %}
+                {% if photograph_url %}
+                <span class="exd-avatar-tag"><i class="bi bi-camera-fill"></i> Photo</span>
+                {% else %}
+                <span class="exd-avatar-tag muted"><i class="bi bi-camera"></i> No photo</span>
+                {% endif %}
+            </div>
+
+            <div class="exd-identity">
+                <div class="exd-kicker">External Examiner Registration</div>
+                <h1 class="exd-name">{{ examiner_name }}</h1>
+                {% if examiner_designation or examiner_college %}
+                <p class="exd-role">
+                    {% if examiner_designation %}{{ examiner_designation }}{% endif %}
+                    {% if examiner_designation and examiner_college %} · {% endif %}
+                    {% if examiner_college %}{{ examiner_college }}{% endif %}
+                </p>
+                {% endif %}
+
+                <div class="exd-meta-chips">
+                    {% if examiner_email %}
+                    <span class="exd-chip"><i class="bi bi-envelope"></i> {{ examiner_email }}</span>
+                    {% endif %}
+                    {% if examiner_contact %}
+                    <span class="exd-chip"><i class="bi bi-telephone"></i> {{ examiner_contact }}</span>
+                    {% endif %}
+                    {% if examiner_subject %}
+                    <span class="exd-chip accent"><i class="bi bi-journal-text"></i> {{ examiner_subject }}</span>
+                    {% endif %}
+                    <span class="exd-chip"><i class="bi bi-calendar3"></i> {{ submission.form.semester.name }}</span>
                 </div>
+
+                <div class="exd-status-row">
+                    {% if submission.is_accepted %}
+                    <span class="exd-status accepted"><i class="bi bi-check-circle-fill"></i> Accepted</span>
+                    {% else %}
+                    <span class="exd-status pending"><i class="bi bi-hourglass-split"></i> Pending Accept</span>
+                    {% endif %}
+                    {% if submission.is_verified %}
+                    <span class="exd-status verified"><i class="bi bi-shield-check"></i> Verified · {{ submission.verified_at|date:"d M Y, H:i" }}</span>
+                    {% else %}
+                    <span class="exd-status unverified"><i class="bi bi-shield"></i> Not Verified</span>
+                    {% endif %}
+                    {% if submission.field_data.import_source == 'excel' %}
+                    <span class="exd-status excel"><i class="bi bi-file-earmark-excel"></i> Excel Import</span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="exd-hero-side">
+            <div class="exd-info-tile">
+                <div class="exd-info-label">Form</div>
+                <div class="exd-info-value">{{ submission.form.title }}</div>
+            </div>
+            <div class="exd-info-tile">
+                <div class="exd-info-label">Submitted</div>
+                <div class="exd-info-value">{{ submission.submitted_at|date:"d M Y" }}<span>{{ submission.submitted_at|date:"H:i" }}</span></div>
+            </div>
+            {% if submission.profile_updated_at %}
+            <div class="exd-info-tile">
+                <div class="exd-info-label">Profile Updated</div>
+                <div class="exd-info-value">{{ submission.profile_updated_at|date:"d M Y" }}<span>{{ submission.profile_updated_at|date:"H:i" }}</span></div>
+            </div>
+            {% endif %}
+            {% if submission.accepted_at %}
+            <div class="exd-info-tile">
+                <div class="exd-info-label">Accepted At</div>
+                <div class="exd-info-value">{{ submission.accepted_at|date:"d M Y" }}<span>{{ submission.accepted_at|date:"H:i" }}</span></div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    {# ── Documents ── #}
+    <div class="exd-section">
+        <div class="exd-section-head">
+            <div class="exd-section-ico docs"><i class="bi bi-images"></i></div>
+            <div>
+                <h2>Documents</h2>
+                <p>Passport photograph and bank passbook uploaded by the examiner</p>
+            </div>
+        </div>
+        <div class="exd-docs-grid">
+            <div class="exd-doc-card">
+                <div class="exd-doc-label">Recent / Passport Photo</div>
+                {% if photograph_url %}
+                <a href="{{ photograph_url }}" target="_blank" rel="noopener" class="exd-doc-frame passport">
+                    <img src="{{ photograph_url }}" alt="Passport photograph">
+                </a>
+                <a href="{{ photograph_url }}" target="_blank" rel="noopener" class="exd-doc-open"><i class="bi bi-box-arrow-up-right"></i> Open full size</a>
+                {% else %}
+                <div class="exd-doc-empty passport">
+                    <i class="bi bi-person-bounding-box"></i>
+                    <span>Not uploaded</span>
+                </div>
+                {% endif %}
+            </div>
+            <div class="exd-doc-card">
+                <div class="exd-doc-label">Bank Passbook Photo</div>
+                {% if bank_passbook_url %}
+                <a href="{{ bank_passbook_url }}" target="_blank" rel="noopener" class="exd-doc-frame passbook">
+                    <img src="{{ bank_passbook_url }}" alt="Bank passbook">
+                </a>
+                <a href="{{ bank_passbook_url }}" target="_blank" rel="noopener" class="exd-doc-open"><i class="bi bi-box-arrow-up-right"></i> Open full size</a>
+                {% else %}
+                <div class="exd-doc-empty passbook">
+                    <i class="bi bi-bank"></i>
+                    <span>Not uploaded</span>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    {# ── Personal & professional ── #}
+    {% if personal_rows %}
+    <div class="exd-section">
+        <div class="exd-section-head">
+            <div class="exd-section-ico personal"><i class="bi bi-person-vcard"></i></div>
+            <div>
+                <h2>Personal &amp; Professional</h2>
+                <p>Examiner identity, contact and academic details</p>
+            </div>
+        </div>
+        <div class="exd-fields">
+            {% for row in personal_rows %}
+            <div class="exd-field{% if row.wide %} wide{% endif %}">
+                <div class="exd-field-label">{{ row.label }}</div>
+                <div class="exd-field-value{% if row.value == '—' %} empty{% endif %}">{{ row.value }}</div>
             </div>
             {% endfor %}
         </div>
     </div>
+    {% endif %}
+
+    {# ── Bank ── #}
+    {% if bank_rows %}
+    <div class="exd-section">
+        <div class="exd-section-head">
+            <div class="exd-section-ico bank"><i class="bi bi-bank2"></i></div>
+            <div>
+                <h2>Bank Details</h2>
+                <p>Account information for remittance / TA</p>
+            </div>
+        </div>
+        <div class="exd-fields">
+            {% for row in bank_rows %}
+            <div class="exd-field">
+                <div class="exd-field-label">{{ row.label }}</div>
+                <div class="exd-field-value{% if row.value == '—' %} empty{% endif %}">{{ row.value }}</div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    {# ── Travel & food ── #}
+    {% if travel_rows %}
+    <div class="exd-section">
+        <div class="exd-section-head">
+            <div class="exd-section-ico travel"><i class="bi bi-signpost-2"></i></div>
+            <div>
+                <h2>Travel &amp; Food</h2>
+                <p>TA distance, amount and meal preference</p>
+            </div>
+        </div>
+        <div class="exd-fields">
+            {% for row in travel_rows %}
+            <div class="exd-field">
+                <div class="exd-field-label">{{ row.label }}</div>
+                <div class="exd-field-value{% if row.value == '—' %} empty{% endif %}">{{ row.value }}</div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    {# ── Other ── #}
+    {% if other_rows %}
+    <div class="exd-section">
+        <div class="exd-section-head">
+            <div class="exd-section-ico other"><i class="bi bi-ui-checks-grid"></i></div>
+            <div>
+                <h2>Additional Details</h2>
+                <p>Other fields from the registration form</p>
+            </div>
+        </div>
+        <div class="exd-fields">
+            {% for row in other_rows %}
+            <div class="exd-field{% if row.wide %} wide{% endif %}">
+                <div class="exd-field-label">{{ row.label }}</div>
+                <div class="exd-field-value{% if row.value == '—' %} empty{% endif %}">{{ row.value }}</div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
 </div>
 {% endblock %}

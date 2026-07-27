@@ -1941,8 +1941,18 @@ def build_duty_marksheet_page_context(duty):
             else:
                 fname = col.get('field_name', col['key'])
                 val = data.get(fname, '')
+                # Aim Change / Late default to 0 when not yet filled
+                if col['type'] in ('deduction_aim', 'deduction_late') and str(val).strip() == '':
+                    val = '0'
             cells.append({'col': col, 'value': val})
-        total_val, has_total = compute_mark_entry_total(editable_cols, data)
+        # Include defaults so Total preview matches on-screen Aim/Late zeros
+        data_for_total = dict(data)
+        for col in editable_cols:
+            if col['type'] in ('deduction_aim', 'deduction_late'):
+                fname = col.get('field_name', col['key'])
+                if str(data_for_total.get(fname, '')).strip() == '':
+                    data_for_total[fname] = '0'
+        total_val, has_total = compute_mark_entry_total(editable_cols, data_for_total)
         remarks_val = (mark.remarks if mark else '') or ''
         if is_absent_remarks(remarks_val):
             total_val = 'AB'
@@ -1990,6 +2000,72 @@ def verify_and_lock_duty_marks(duty, user):
     duty.marks_locked_at = timezone.now()
     duty.marks_locked_by = user
     duty.save(update_fields=['marks_locked', 'marks_locked_at', 'marks_locked_by'])
+
+
+def final_lock_duties_for_exam_subject(department, exam_type, subject, user):
+    """
+    Admin Save and Final Lock for one department + exam type + subject.
+    Hides these duties from external faculty Marks Entry.
+    Also verifies/locks marks editing if not already locked.
+    Returns count of duties newly final-locked.
+    """
+    now = timezone.now()
+    exam = (exam_type or '').strip().upper()
+    if exam == 'IPE':
+        model = FacultyDutyAssignment
+        base = model.objects.filter(
+            department=department,
+            subject=subject,
+            exam_type=FacultyDutyAssignment.ExamType.IPE,
+            is_active=True,
+            final_locked=False,
+        )
+    elif exam == 'GP':
+        model = GPDutyAssignment
+        base = model.objects.filter(
+            department=department,
+            subject=subject,
+            is_active=True,
+            final_locked=False,
+        )
+    else:
+        return 0
+
+    ids = list(base.values_list('pk', flat=True))
+    if not ids:
+        return 0
+    model.objects.filter(pk__in=ids, marks_locked=False).update(
+        marks_locked=True,
+        marks_locked_at=now,
+        marks_locked_by=user,
+    )
+    model.objects.filter(pk__in=ids).update(
+        final_locked=True,
+        final_locked_at=now,
+        final_locked_by=user,
+    )
+    return len(ids)
+
+
+def external_faculty_hidden_from_locked_ipe(faculty, duty):
+    """External examiners must not see final-locked IPE duties (list or view)."""
+    if not getattr(duty, 'final_locked', False):
+        return False
+    if getattr(faculty, 'is_external', False):
+        return True
+    return duty.duty_role == FacultyDutyAssignment.DutyRole.EXTERNAL
+
+
+def external_faculty_hidden_from_locked_gp(faculty, gp_duty):
+    """External examiners must not see final-locked GP duties (list or view)."""
+    if not getattr(gp_duty, 'final_locked', False):
+        return False
+    if getattr(faculty, 'is_external', False):
+        return True
+    return (
+        gp_duty.external_faculty_id == faculty.pk
+        and gp_duty.internal_faculty_id != faculty.pk
+    )
 
 
 def save_duty_marks(duty, post, students, user):

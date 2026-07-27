@@ -966,6 +966,439 @@ body.sidebar-open {
     color: #1e293b;
 }
 
+/* External examiner photo previews (admin view / profile) */
+.ext-photo-block {
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    padding: 1rem;
+}
+
+.ext-photo-passport {
+    width: 140px;
+    height: 180px;
+    object-fit: cover;
+    border: 2px solid #e2e8f0;
+    border-radius: 0.35rem;
+    background: #fff;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+.ext-photo-passbook {
+    max-width: 100%;
+    width: auto;
+    max-height: 220px;
+    object-fit: contain;
+    border: 2px solid #e2e8f0;
+    border-radius: 0.35rem;
+    background: #fff;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+.ext-photo-preview {
+    max-width: 160px;
+    max-height: 200px;
+    object-fit: cover;
+    border: 2px solid #e2e8f0;
+    border-radius: 0.35rem;
+}
+
+/* ─── External submission dossier (admin View) ─── */
+.exd-page {
+    max-width: 1100px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+}
+
+.exd-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.exd-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: #475569;
+    font-weight: 600;
+    font-size: 0.9rem;
+    text-decoration: none;
+    padding: 0.4rem 0.7rem;
+    border-radius: 0.5rem;
+    background: #fff;
+    border: 1px solid var(--border);
+}
+.exd-back:hover { color: var(--primary); border-color: #cbd5e1; }
+
+.exd-toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    align-items: center;
+}
+
+.exd-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 240px;
+    gap: 1.25rem;
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 55%, #0f766e 160%);
+    color: #fff;
+    border-radius: 1rem;
+    padding: 1.5rem 1.6rem;
+    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22);
+    position: relative;
+    overflow: hidden;
+}
+.exd-hero::after {
+    content: "";
+    position: absolute;
+    right: -40px;
+    top: -40px;
+    width: 180px;
+    height: 180px;
+    border-radius: 50%;
+    background: rgba(59, 130, 246, 0.18);
+    pointer-events: none;
+}
+
+.exd-hero-main {
+    display: flex;
+    gap: 1.25rem;
+    align-items: flex-start;
+    min-width: 0;
+    position: relative;
+    z-index: 1;
+}
+
+.exd-avatar-wrap {
+    flex-shrink: 0;
+    text-align: center;
+}
+
+.exd-avatar {
+    width: 118px;
+    height: 148px;
+    object-fit: cover;
+    border-radius: 0.65rem;
+    border: 3px solid rgba(255,255,255,0.9);
+    background: #fff;
+    display: block;
+    box-shadow: 0 10px 24px rgba(0,0,0,0.28);
+}
+
+.exd-avatar-fallback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2.4rem;
+    font-weight: 800;
+    color: #0f172a;
+    background: linear-gradient(145deg, #e2e8f0, #94a3b8);
+}
+
+.exd-avatar-link { display: inline-block; }
+.exd-avatar-link:hover .exd-avatar { transform: translateY(-2px); transition: transform 0.15s; }
+
+.exd-avatar-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-top: 0.55rem;
+    padding: 0.22rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    background: rgba(20, 184, 166, 0.25);
+    border: 1px solid rgba(153, 246, 228, 0.45);
+    color: #ccfbf1;
+}
+.exd-avatar-tag.muted {
+    background: rgba(148, 163, 184, 0.2);
+    border-color: rgba(203, 213, 225, 0.35);
+    color: #cbd5e1;
+}
+
+.exd-identity { min-width: 0; flex: 1; }
+.exd-kicker {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(226, 232, 240, 0.75);
+    margin-bottom: 0.35rem;
+}
+.exd-name {
+    margin: 0 0 0.25rem;
+    font-size: clamp(1.45rem, 2.4vw, 1.9rem);
+    font-weight: 800;
+    line-height: 1.2;
+    color: #fff;
+}
+.exd-role {
+    margin: 0 0 0.85rem;
+    color: rgba(226, 232, 240, 0.85);
+    font-size: 0.95rem;
+}
+
+.exd-meta-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-bottom: 0.85rem;
+}
+.exd-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.7rem;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,255,255,0.16);
+    font-size: 0.78rem;
+    color: #e2e8f0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.exd-chip.accent {
+    background: rgba(59, 130, 246, 0.28);
+    border-color: rgba(147, 197, 253, 0.45);
+    color: #dbeafe;
+}
+
+.exd-status-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+.exd-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.38rem 0.75rem;
+    border-radius: 0.5rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+.exd-status.accepted { background: #0d9488; color: #fff; }
+.exd-status.pending { background: rgba(251, 191, 36, 0.2); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.35); }
+.exd-status.verified { background: #2563eb; color: #fff; }
+.exd-status.unverified { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.35); }
+.exd-status.excel { background: rgba(255,255,255,0.12); color: #e2e8f0; border: 1px solid rgba(255,255,255,0.18); }
+
+.exd-hero-side {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    position: relative;
+    z-index: 1;
+}
+.exd-info-tile {
+    background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 0.65rem;
+    padding: 0.65rem 0.8rem;
+    backdrop-filter: blur(6px);
+}
+.exd-info-label {
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: rgba(226, 232, 240, 0.7);
+    margin-bottom: 0.15rem;
+}
+.exd-info-value {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: #fff;
+    line-height: 1.35;
+    word-break: break-word;
+}
+.exd-info-value span {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: rgba(226, 232, 240, 0.75);
+    margin-top: 0.1rem;
+}
+
+.exd-section {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    padding: 1.25rem 1.35rem 1.4rem;
+    box-shadow: var(--shadow-sm);
+}
+
+.exd-section-head {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    margin-bottom: 1.1rem;
+    padding-bottom: 0.9rem;
+    border-bottom: 1px solid #eef2f7;
+}
+.exd-section-head h2 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #0f172a;
+}
+.exd-section-head p {
+    margin: 0.15rem 0 0;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.exd-section-ico {
+    width: 42px;
+    height: 42px;
+    border-radius: 0.75rem;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font-size: 1.1rem;
+    flex-shrink: 0;
+}
+.exd-section-ico.docs { background: linear-gradient(145deg, #6366f1, #4338ca); }
+.exd-section-ico.personal { background: linear-gradient(145deg, #14b8a6, #0f766e); }
+.exd-section-ico.bank { background: linear-gradient(145deg, #f59e0b, #c2410c); }
+.exd-section-ico.travel { background: linear-gradient(145deg, #38bdf8, #0369a1); }
+.exd-section-ico.other { background: linear-gradient(145deg, #94a3b8, #475569); }
+
+.exd-docs-grid {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 1.1rem;
+}
+.exd-doc-card {
+    background: #f8fafc;
+    border: 1px solid #e8eef5;
+    border-radius: 0.85rem;
+    padding: 1rem;
+}
+.exd-doc-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #64748b;
+    margin-bottom: 0.75rem;
+}
+.exd-doc-frame {
+    display: block;
+    border-radius: 0.55rem;
+    overflow: hidden;
+    border: 1px solid #e2e8f0;
+    background: #fff;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.06);
+}
+.exd-doc-frame.passport {
+    width: 140px;
+    height: 180px;
+    margin: 0 auto;
+}
+.exd-doc-frame.passport img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+.exd-doc-frame.passbook {
+    max-height: 220px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.5rem;
+}
+.exd-doc-frame.passbook img {
+    max-width: 100%;
+    max-height: 200px;
+    object-fit: contain;
+    display: block;
+}
+.exd-doc-open {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-top: 0.7rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--primary);
+    text-decoration: none;
+}
+.exd-doc-open:hover { text-decoration: underline; }
+
+.exd-doc-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    border: 1.5px dashed #cbd5e1;
+    border-radius: 0.55rem;
+    background: #fff;
+    color: #94a3b8;
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+.exd-doc-empty.passport { width: 140px; height: 180px; margin: 0 auto; }
+.exd-doc-empty.passbook { min-height: 160px; }
+.exd-doc-empty i { font-size: 1.8rem; }
+
+.exd-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem 1rem;
+}
+.exd-field {
+    background: #f8fafc;
+    border: 1px solid #eef2f7;
+    border-radius: 0.65rem;
+    padding: 0.8rem 0.95rem;
+    min-width: 0;
+}
+.exd-field.wide { grid-column: 1 / -1; }
+.exd-field-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #64748b;
+    margin-bottom: 0.3rem;
+}
+.exd-field-value {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: #0f172a;
+    line-height: 1.45;
+    word-break: break-word;
+    white-space: pre-wrap;
+}
+.exd-field-value.empty { color: #94a3b8; font-weight: 500; }
+
+@media (max-width: 900px) {
+    .exd-hero { grid-template-columns: 1fr; }
+    .exd-hero-side { flex-direction: row; flex-wrap: wrap; }
+    .exd-info-tile { flex: 1 1 140px; }
+    .exd-docs-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+    .exd-hero-main { flex-direction: column; align-items: center; text-align: center; }
+    .exd-meta-chips, .exd-status-row { justify-content: center; }
+    .exd-fields { grid-template-columns: 1fr; }
+    .exd-section { padding: 1rem; }
+}
+
 .member-select-box {
     max-height: 220px;
     overflow-y: auto;
