@@ -1131,7 +1131,12 @@ def _build_gp_marksheet_sheet(
 
         gid = entry.get('gid')
         if not gid:
-            gid = (group_id_map or {}).get(group) or _read_group_id(group) or f'{entry_batch}_{group_idx}'
+            gid = (
+                (group_id_map or {}).get(group)
+                or (group_id_map or {}).get(getattr(group, 'pk', None))
+                or _read_group_id(group)
+                or f'{entry_batch}_{group_idx}'
+            )
         religion_code = gp_religion_diversity_code(group)
         case_code = gp_case_code(group)
         start_row = data_row

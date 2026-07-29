@@ -511,6 +511,8 @@ def _build_gp_attendance_sheet(ws, groups, batch_name, group_start_num,
             continue
 
         gid = (group_id_map or {}).get(group)
+        if not gid and group_id_map is not None:
+            gid = group_id_map.get(getattr(group, 'pk', None))
         if not gid:
             gid = _read_group_id(group) or f'{batch_name}_{group_start_num + group_idx - 1}'
         start_row = data_row

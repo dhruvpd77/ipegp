@@ -2,8 +2,8 @@
 from .models import GPGroup, GPGroupFormation, Student, Subject
 from .gp_utils import (
     _read_group_id,
-    _group_id_value,
     _group_sort_key,
+    assign_and_persist_group_ids,
     build_gp_subject_selection_options,
     build_gp_download_subject_options,
     parse_subject_selection,
@@ -76,7 +76,7 @@ def get_unique_submitted_groups(department, subject_selection, batch=None):
             is_submitted=True,
         ).select_related('leader', 'subject', 'project_case').prefetch_related(
             'member_details__student', 'members',
-        )
+        ).order_by('leader__batch', '-updated_at', 'pk')
     )
     if batch:
         groups = [g for g in groups if g.leader and g.leader.batch == batch]
@@ -95,15 +95,18 @@ def get_unique_submitted_groups(department, subject_selection, batch=None):
 def build_batch_group_id_lookup(department, subject_selection, batch):
     """
     Group ID map for a batch — same numbering as Project Details Excel export.
+    Persists IDs on groups so attendance / marksheet never renumber differently.
     Returns (entries, gid_to_group, group_to_gid).
     """
     groups = get_unique_submitted_groups(department, subject_selection, batch=batch)
-    batch_counters = {}
+    group_to_gid = assign_and_persist_group_ids(groups)
+    # After persist, re-sort by stored ID number
+    groups = sorted(groups, key=_group_sort_key)
+
     entries = []
     gid_to_group = {}
-    group_to_gid = {}
-    for group in sorted(groups, key=_group_sort_key):
-        gid = _group_id_value(group, batch_counters)
+    for group in groups:
+        gid = group_to_gid.get(group) or _read_group_id(group) or ''
         entry = {
             'group_id': gid,
             'group_pk': group.pk,
@@ -112,8 +115,9 @@ def build_batch_group_id_lookup(department, subject_selection, batch):
             'group': group,
         }
         entries.append(entry)
-        gid_to_group[gid] = group
-        gid_to_group[gid.lower()] = group
+        if gid:
+            gid_to_group[gid] = group
+            gid_to_group[gid.lower()] = group
         group_to_gid[group.pk] = gid
         group_to_gid[group] = gid
     return entries, gid_to_group, group_to_gid

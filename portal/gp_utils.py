@@ -862,34 +862,105 @@ def _read_group_id(group):
     data = group.group_data or {}
     for key in ('group_id', 'groupid'):
         if data.get(key):
-            return str(data[key])
+            return str(data[key]).strip()
     for field in get_group_fields(get_gp_template(group.department)):
         if 'group' in field.field_label.lower() and 'id' in field.field_label.lower():
             if data.get(field.field_name):
-                return str(data[field.field_name])
+                return str(data[field.field_name]).strip()
     return ''
+
+
+def _parse_group_id_num(gid):
+    """Extract trailing number from Group ID like A3_12 → 12."""
+    if not gid or '_' not in str(gid):
+        return 0
+    try:
+        return int(str(gid).rsplit('_', 1)[-1])
+    except ValueError:
+        return 0
+
+
+def _group_sort_key(group):
+    """
+    Stable sort matching Project Details Excel:
+    batch → stored Group ID number → most recently updated → pk.
+    Without a stored ID, updated_at/pk keep Project Details, formation,
+    attendance and marksheet in the same order.
+    """
+    batch = (group.leader.batch if group.leader else None) or 'Z'
+    gid = _read_group_id(group)
+    num = _parse_group_id_num(gid)
+    updated = getattr(group, 'updated_at', None)
+    updated_key = -(updated.timestamp() if updated else 0)
+    return (batch, num, gid or '', updated_key, group.pk or 0)
+
+
+def _init_batch_counters(groups):
+    """Start auto-numbering after the highest already-stored ID per batch."""
+    counters = {}
+    for group in groups:
+        gid = _read_group_id(group)
+        if not gid or '_' not in gid:
+            continue
+        batch_part = gid.rsplit('_', 1)[0]
+        num = _parse_group_id_num(gid)
+        if num:
+            counters[batch_part] = max(counters.get(batch_part, 0), num)
+    return counters
 
 
 def _group_id_value(group, batch_counters):
     gid = _read_group_id(group)
     if gid:
         return gid
-    batch = group.leader.batch or 'X'
+    batch = (group.leader.batch if group.leader else None) or 'X'
     batch_counters[batch] = batch_counters.get(batch, 0) + 1
     return f"{batch}_{batch_counters[batch]}"
 
 
-def _group_sort_key(group):
-    """Sort by batch then Group ID number ascending (A1_1, A1_2, … A1_10)."""
-    batch = group.leader.batch or 'Z'
-    gid = _read_group_id(group)
-    num = 0
-    if gid and '_' in gid:
-        try:
-            num = int(gid.rsplit('_', 1)[-1])
-        except ValueError:
-            pass
-    return (batch, num, gid)
+def _write_group_id(group, gid):
+    """Persist Group ID into group_data so all exports stay consistent."""
+    if not gid:
+        return False
+    data = dict(group.group_data or {})
+    if str(data.get('group_id') or '').strip() == str(gid).strip():
+        return False
+    data['group_id'] = str(gid).strip()
+    group.group_data = data
+    group.save(update_fields=['group_data', 'updated_at'])
+    return True
+
+
+def _sync_group_id_to_linked(group, gid):
+    """Copy Group ID to linked practical-bundle twins (same linked_batch_id)."""
+    if not gid or not group.linked_batch_id:
+        return
+    twins = GPGroup.objects.filter(
+        linked_batch_id=group.linked_batch_id,
+    ).exclude(pk=group.pk)
+    for twin in twins:
+        if _read_group_id(twin) != str(gid).strip():
+            _write_group_id(twin, gid)
+
+
+def assign_and_persist_group_ids(groups):
+    """
+    Assign Group IDs using the same order as Project Details Excel and
+    persist them on each GPGroup (and linked twins). Returns group_to_gid map.
+    """
+    groups = sorted(list(groups), key=_group_sort_key)
+    batch_counters = _init_batch_counters(groups)
+    group_to_gid = {}
+    for group in groups:
+        gid = _group_id_value(group, batch_counters)
+        if not _read_group_id(group):
+            _write_group_id(group, gid)
+        else:
+            gid = _read_group_id(group)
+        _sync_group_id_to_linked(group, gid)
+        group_to_gid[group] = gid
+        group_to_gid[group.pk] = gid
+    return group_to_gid
 
 
 # Alternating pair per batch division — groups alternate between the two shades.
@@ -1041,7 +1112,10 @@ def export_gp_submissions_excel(groups, template=None, filename='gp_project_deta
 
     all_batches = {g.leader.batch for g in groups if g.leader and g.leader.batch}
     batch_group_idx = {}
-    batch_counters = {}
+    # Persist IDs so Group Formation / Attendance / Marksheet use the same A3_1, A3_2…
+    group_to_gid = assign_and_persist_group_ids(groups)
+    # Re-sort after persist so stored IDs drive display order
+    groups = sorted(groups, key=_group_sort_key)
     data_row = 3
     merge_ranges = []
     group_end_rows = []
@@ -1055,7 +1129,7 @@ def export_gp_submissions_excel(groups, template=None, filename='gp_project_deta
         if not details:
             continue
 
-        gid = _group_id_value(group, batch_counters)
+        gid = group_to_gid.get(group) or _read_group_id(group) or ''
         case_name = group.project_case.name if group.project_case else ''
         title = group.name
         g_div = _yn_export(group.gender_diversity)
