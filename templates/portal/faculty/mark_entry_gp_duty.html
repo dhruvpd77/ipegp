@@ -29,7 +29,7 @@
     {% if read_only %}
     <span class="text-muted">{% if gp_duty.marks_locked %}Marks are locked — view only.{% else %}Read-only view.{% endif %}</span>
     {% else %}
-    <span class="text-muted">Enter marks per GP template · <strong>AB</strong> for absent · Total = sum of program marks</span>
+    <span class="text-muted">Enter marks per GP template · <strong>AB</strong> for absent (in any marks cell → Total &amp; Final show AB) · Total = sum of program marks</span>
     {% endif %}
 </div>
 
@@ -204,7 +204,7 @@
         var n = parseFloat(v);
         return isNaN(n) ? null : n;
     }
-    function isAbsentRemarks(v) {
+    function isAbsentValue(v) {
         var t = String(v || '').trim().toUpperCase();
         return t === 'AB' || t === 'ABSENT' || t === 'A/B';
     }
@@ -226,7 +226,13 @@
             var finalCell = row.querySelector('.final-cell');
             if (!totalCell) return;
             var remarksInp = row.querySelector('input[name^="remarks_"]');
-            if (remarksInp && isAbsentRemarks(remarksInp.value)) {
+            var anyAbsent = remarksInp && isAbsentValue(remarksInp.value);
+            if (!anyAbsent) {
+                row.querySelectorAll('.mark-input').forEach(function(inp) {
+                    if (isAbsentValue(inp.value)) anyAbsent = true;
+                });
+            }
+            if (anyAbsent) {
                 totalCell.textContent = 'AB';
                 if (finalCell) finalCell.textContent = 'AB';
                 return;

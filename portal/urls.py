@@ -79,6 +79,12 @@ urlpatterns = [
     path('invitation-letter/faculty/<int:pk>/thanks/', views.ipe_thanks_pdf, name='ipe_thanks_pdf'),
     path('invitation-letter/faculty/<int:pk>/email/', views.ipe_invitation_email, name='ipe_invitation_email'),
 
+    # GP Invitation Letters (common form — all subjects)
+    path('gp-invitation-letter/', views.gp_invitation_letter, name='gp_invitation_letter'),
+    path('gp-invitation-letter/faculty/<int:pk>/pdf/', views.gp_invitation_pdf, name='gp_invitation_pdf'),
+    path('gp-invitation-letter/faculty/<int:pk>/thanks/', views.gp_thanks_pdf, name='gp_thanks_pdf'),
+    path('gp-invitation-letter/faculty/<int:pk>/email/', views.gp_invitation_email, name='gp_invitation_email'),
+
     # Faculty Duty Assignment
     path('duty/', views.faculty_duty_list, name='faculty_duty_list'),
     path('duty/<int:pk>/delete/', views.faculty_duty_delete, name='faculty_duty_delete'),

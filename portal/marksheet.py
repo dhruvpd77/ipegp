@@ -1818,16 +1818,21 @@ def _parse_mark_numeric(raw):
 def compute_mark_entry_total(editable_cols, mark_data):
     """
     Total = sum of Aim + Late + program marks (enter deductions as -2, -1, etc.).
-    Final chit and remarks are excluded.
+    If any included mark field is AB / ABSENT, Total is 'AB'.
+    Final chit and remarks are excluded from the sum.
+    Returns (total_or_AB, has_value).
     """
     total = 0
     has_numeric = False
     for col in editable_cols:
         ctype = col['type']
-        if ctype in ('remarks', 'total', 'final_chit'):
+        if ctype in ('remarks', 'total', 'final_chit', 'final_marks'):
             continue
         fname = col.get('field_name', col['key'])
-        n = _parse_mark_numeric(mark_data.get(fname, ''))
+        raw = mark_data.get(fname, '')
+        if str(raw).strip().upper() in ('AB', 'ABSENT', 'A/B'):
+            return 'AB', True
+        n = _parse_mark_numeric(raw)
         if n is None:
             continue
         if ctype in ('mark', 'deduction_aim', 'deduction_late'):
@@ -2300,7 +2305,7 @@ def _gp_group_blocks_for_duty(gp_duty, existing_marks, editable_cols, display_co
             mark_only_cols = [c for c in editable_cols if c['type'] == 'mark']
             total_val, has_total = compute_mark_entry_total(mark_only_cols, data)
             remarks_val = (mark.remarks if mark else '') or ''
-            if is_absent_remarks(remarks_val):
+            if is_absent_remarks(remarks_val) or total_val == 'AB':
                 total_val = 'AB'
                 final_val = 'AB'
             elif not has_total:

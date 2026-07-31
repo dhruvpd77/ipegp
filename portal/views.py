@@ -25,6 +25,7 @@ from .forms import (
     SyllabusUploadForm, PaperUploadForm, DutyScheduleUploadForm,
     ExternalRegistrationFormCreateForm, ExternalRegistrationFieldForm,
     IPEInvitationCreateForm,
+    GPInvitationCreateForm,
 )
 from .external_form_utils import (
     build_external_registration_form, save_external_submission,
@@ -106,6 +107,7 @@ from .models import (
     ExternalRegistrationForm, ExternalRegistrationField, ExternalRegistrationSubmission,
     PermanentExternalProfile,
     IPEInvitationBatch, IPEInvitationFaculty, IPEInvitationSignature,
+    GPInvitationBatch, GPInvitationFaculty, GPInvitationSignature,
 )
 from .utils import (
     import_students_from_excel, import_faculty_from_excel,
@@ -416,9 +418,22 @@ def dashboard(request):
     elif user.role == User.Role.FACULTY:
         dept = ctx.get('department')
         faculty = user.faculty_profile
-        duty_count = FacultyDutyAssignment.objects.filter(
+        ipe_duties = FacultyDutyAssignment.objects.filter(
             faculty=faculty, is_active=True,
-        ).count()
+        )
+        gp_duties = GPDutyAssignment.objects.filter(
+            is_active=True,
+        ).filter(
+            Q(internal_faculty=faculty) | Q(external_faculty=faculty),
+        )
+        # Match My Duties list: hide final-locked duties from external faculty
+        duty_count = sum(
+            1 for d in ipe_duties
+            if not external_faculty_hidden_from_locked_ipe(faculty, d)
+        ) + sum(
+            1 for g in gp_duties
+            if not external_faculty_hidden_from_locked_gp(faculty, g)
+        )
         exam_sessions = ExamSession.objects.filter(department=dept, is_active=True)
         return render(request, 'portal/dashboards/faculty.html', {
             'faculty': faculty,
@@ -3737,6 +3752,85 @@ def _ipe_duties_in_scope(user, ctx, dept=None):
     return qs.order_by('-duty_date', 'batch', 'subject__name', 'duty_role')
 
 
+def _group_ipe_duties_for_marks_entry(ipe_qs):
+    """
+    Merge Internal + External FacultyDutyAssignment rows that share the same
+    department / subject / batch / date into one Marks Entry list row.
+    """
+    groups = {}
+    order = []
+    for d in ipe_qs:
+        key = (d.department_id, d.subject_id, d.batch, d.duty_date, d.exam_type)
+        if key not in groups:
+            groups[key] = {
+                'internal': None,
+                'external': None,
+                'any': d,
+            }
+            order.append(key)
+        if d.duty_role == FacultyDutyAssignment.DutyRole.INTERNAL:
+            groups[key]['internal'] = d
+        elif d.duty_role == FacultyDutyAssignment.DutyRole.EXTERNAL:
+            groups[key]['external'] = d
+        else:
+            groups[key]['any'] = d
+
+    rows = []
+    for key in order:
+        g = groups[key]
+        internal = g['internal']
+        external = g['external']
+        # Prefer internal for Edit/View (same batch marksheet); fall back to external
+        primary = internal or external or g['any']
+        locked = bool(
+            (internal and internal.marks_locked)
+            or (external and external.marks_locked)
+            or (primary and primary.marks_locked)
+        )
+        final_locked = bool(
+            (internal and internal.final_locked)
+            or (external and external.final_locked)
+            or (primary and primary.final_locked)
+        )
+        saved_at = None
+        for cand in (internal, external, primary):
+            if cand and cand.marks_saved_at:
+                if saved_at is None or cand.marks_saved_at > saved_at:
+                    saved_at = cand.marks_saved_at
+        locked_at = None
+        for cand in (internal, external, primary):
+            if not cand:
+                continue
+            ts = cand.final_locked_at or cand.marks_locked_at
+            if ts and (locked_at is None or ts > locked_at):
+                locked_at = ts
+
+        # Completed if the primary duty (used for edit) is complete
+        status = get_duty_marks_status(primary) if primary else 'pending'
+        # If primary pending but the other role is complete, still show completed
+        if status != 'completed':
+            other = external if primary is internal else internal
+            if other and get_duty_marks_status(other) == 'completed':
+                status = 'completed'
+                primary = other
+
+        rows.append({
+            'kind': 'ipe',
+            'duty': primary,
+            'internal_duty': internal,
+            'external_duty': external,
+            'internal_name': internal.faculty.name if internal and internal.faculty_id else '',
+            'external_name': external.faculty.name if external and external.faculty_id else '',
+            'room_no': (internal and internal.room_no) or (external and external.room_no) or (primary.room_no if primary else ''),
+            'marks_status': status,
+            'is_locked': locked,
+            'is_final_locked': final_locked,
+            'marks_saved_at': saved_at,
+            'locked_display_at': locked_at,
+        })
+    return rows
+
+
 def _gp_duties_in_scope(user, ctx, dept=None):
     """GP split duties in admin scope."""
     qs = GPDutyAssignment.objects.filter(
@@ -3839,16 +3933,9 @@ def admin_marks_entry(request):
             ipe_qs = _ipe_duties_in_scope(request.user, ctx, dept)
             if subject_pk:
                 ipe_qs = ipe_qs.filter(subject_id=subject_pk)
-            for d in ipe_qs:
-                duty_rows.append({
-                    'kind': 'ipe',
-                    'duty': d,
-                    'marks_status': get_duty_marks_status(d),
-                    # Dept admin: View only on Marks Entry. Semester/Super Admin: Edit (even if locked).
-                    'can_edit': user_can_edit_locked_marks(request.user),
-                    'is_locked': bool(d.marks_locked),
-                    'is_final_locked': bool(d.final_locked),
-                })
+            for row in _group_ipe_duties_for_marks_entry(ipe_qs):
+                row['can_edit'] = user_can_edit_locked_marks(request.user)
+                duty_rows.append(row)
 
         if exam_type in ('', 'GP'):
             gp_qs = _gp_duties_in_scope(request.user, ctx, dept)
@@ -5515,3 +5602,272 @@ def ipe_invitation_email(request, pk):
         messages.error(request, f'Email failed: {exc}')
 
     return _invitation_redirect(batch.subject, batch.department, batch)
+
+
+def _gp_invitation_redirect(dept=None, batch=None):
+    url = reverse('portal:gp_invitation_letter')
+    params = []
+    if dept:
+        params.append(f'department={dept.pk}')
+    if batch:
+        params.append(f'batch={batch.pk}')
+    if params:
+        return redirect(f'{url}?{"&".join(params)}')
+    return redirect(url)
+
+
+@role_required(User.Role.DEPARTMENT_ADMIN, User.Role.SEMESTER_ADMIN, User.Role.SUPER_ADMIN)
+def gp_invitation_letter(request):
+    """Common GP invitation letters — one form for all subjects + Excel upload."""
+    from .invitation_letter import parse_invitation_excel
+
+    ctx = get_user_context(request.user)
+    dept = resolve_department(request.user, ctx, request)
+    form = GPInvitationCreateForm()
+    signature = GPInvitationSignature.get_for_department(dept)
+    selected_batch = None
+    batch_id = request.GET.get('batch') or request.POST.get('batch_id')
+
+    if request.method == 'POST':
+        action = request.POST.get('form_type', 'create')
+
+        if action == 'save_signature':
+            signature.advisor_title = (request.POST.get('advisor_title') or 'Advisor').strip() or 'Advisor'
+            signature.advisor_name = (request.POST.get('advisor_name') or '(Mr Rohit Patel)').strip() or '(Mr Rohit Patel)'
+            uploaded = request.FILES.get('signature_file')
+            drawn = (request.POST.get('signature_data') or '').strip()
+            try:
+                if uploaded:
+                    if signature.signature:
+                        signature.signature.delete(save=False)
+                    _save_invitation_signature_from_upload(signature, uploaded, request.user)
+                    messages.success(request, 'GP advisor signature saved.')
+                elif drawn:
+                    _save_invitation_signature_from_data_url(signature, drawn, request.user)
+                    messages.success(request, 'GP drawn signature saved.')
+                else:
+                    signature.updated_by = request.user
+                    signature.save()
+                    messages.success(request, 'Advisor name saved.')
+            except Exception as exc:
+                messages.error(request, f'Could not save signature: {exc}')
+            return _gp_invitation_redirect(dept=dept)
+
+        if action == 'clear_signature':
+            if signature.signature:
+                signature.signature.delete(save=False)
+                signature.signature = ''
+                signature.updated_by = request.user
+                signature.save()
+            messages.success(request, 'GP signature cleared.')
+            return _gp_invitation_redirect(dept=dept)
+
+        if action == 'delete_batch':
+            pk = request.POST.get('batch_id')
+            batch = get_object_or_404(GPInvitationBatch, pk=pk)
+            if (
+                request.user.role == User.Role.DEPARTMENT_ADMIN
+                and batch.department_id
+                and ctx.get('department')
+                and batch.department_id != ctx['department'].pk
+            ):
+                messages.error(request, 'You do not have permission to delete this batch.')
+                return _gp_invitation_redirect(dept=dept)
+            batch.delete()
+            messages.success(request, 'GP invitation batch deleted.')
+            return _gp_invitation_redirect(dept=dept)
+
+        if action == 'email_selected':
+            from smtplib import SMTPException
+            from .gp_invitation_email import send_gp_invitation_email
+
+            batch_pk = request.POST.get('batch_id')
+            batch = get_object_or_404(GPInvitationBatch, pk=batch_pk)
+            if (
+                request.user.role == User.Role.DEPARTMENT_ADMIN
+                and batch.department_id
+                and ctx.get('department')
+                and batch.department_id != ctx['department'].pk
+            ):
+                messages.error(request, 'You do not have access to this batch.')
+                return _gp_invitation_redirect(dept=dept)
+            selected_ids = request.POST.getlist('faculty_ids')
+            if not selected_ids:
+                messages.error(request, 'Select at least one examiner to email.')
+                return _gp_invitation_redirect(dept=dept, batch=batch)
+            faculties = list(
+                GPInvitationFaculty.objects.filter(batch=batch, pk__in=selected_ids).order_by('sort_order', 'name')
+            )
+            sent = 0
+            skipped = 0
+            errors = []
+            for fac in faculties:
+                if not (fac.email or '').strip():
+                    skipped += 1
+                    continue
+                try:
+                    ok, msg = send_gp_invitation_email(batch, fac)
+                    if ok:
+                        sent += 1
+                    else:
+                        errors.append(f'{fac.name}: {msg}')
+                except (SMTPException, OSError, Exception) as exc:
+                    errors.append(f'{fac.name}: {exc}')
+            if sent:
+                messages.success(request, f'Sent GP invitation emails to {sent} examiner(s).')
+            if skipped:
+                messages.warning(request, f'Skipped {skipped} examiner(s) with no email address.')
+            if errors:
+                messages.error(request, 'Some emails failed: ' + '; '.join(errors[:5]))
+            return _gp_invitation_redirect(dept=dept, batch=batch)
+
+        form = GPInvitationCreateForm(request.POST, request.FILES)
+        if form.is_valid():
+            excel = form.cleaned_data.get('excel_file')
+            try:
+                rows = parse_invitation_excel(excel)
+            except ValueError as exc:
+                messages.error(request, str(exc))
+            except Exception:
+                messages.error(request, 'Could not read the Excel file. Please check the format.')
+            else:
+                department = dept or ctx.get('department')
+                batch = GPInvitationBatch.objects.create(
+                    department=department,
+                    letter_date=form.cleaned_data['letter_date'],
+                    subject_line=form.cleaned_data['subject_line'],
+                    subject_name=form.cleaned_data['subject_name'],
+                    exam_date=form.cleaned_data['exam_date'],
+                    branch=form.cleaned_data['branch'],
+                    exam_time=form.cleaned_data['exam_time'],
+                    excel_file=excel,
+                    created_by=request.user,
+                )
+                GPInvitationFaculty.objects.bulk_create([
+                    GPInvitationFaculty(
+                        batch=batch,
+                        name=row['name'],
+                        designation=row['designation'],
+                        college_name=row['college_name'],
+                        city_state=row['city_state'],
+                        email=row['email'],
+                        sort_order=i,
+                    )
+                    for i, row in enumerate(rows)
+                ])
+                messages.success(
+                    request,
+                    f'Created GP invitation letters for {len(rows)} external examiner(s) — {batch.subject_name}.',
+                )
+                return _gp_invitation_redirect(dept=dept, batch=batch)
+        else:
+            messages.error(request, 'Please fill all fields and upload a valid Excel file.')
+
+    batches = GPInvitationBatch.objects.prefetch_related('faculties')
+    if request.user.role == User.Role.DEPARTMENT_ADMIN and ctx.get('department'):
+        batches = batches.filter(
+            Q(department=ctx['department']) | Q(department__isnull=True)
+        )
+    elif dept:
+        batches = batches.filter(Q(department=dept) | Q(department__isnull=True))
+
+    if batch_id:
+        selected_batch = batches.filter(pk=batch_id).first()
+    if selected_batch is None and batches.exists():
+        selected_batch = batches.first()
+
+    return render(request, 'portal/invitation/gp_letter.html', {
+        'form': form,
+        'batches': batches,
+        'selected_batch': selected_batch,
+        'signature': signature,
+        'department': dept,
+        'departments': ctx.get('departments') or [],
+        'show_dept_filter': request.user.is_superuser or request.user.role in (
+            User.Role.SUPER_ADMIN, User.Role.SEMESTER_ADMIN,
+        ),
+        'is_super': request.user.is_superuser or request.user.role == User.Role.SUPER_ADMIN,
+    })
+
+
+@role_required(User.Role.DEPARTMENT_ADMIN, User.Role.SEMESTER_ADMIN, User.Role.SUPER_ADMIN)
+def gp_invitation_pdf(request, pk):
+    """Download a single GP faculty invitation letter as PDF."""
+    from .gp_invitation_letter import gp_invitation_pdf_response
+
+    faculty = get_object_or_404(
+        GPInvitationFaculty.objects.select_related('batch', 'batch__department'),
+        pk=pk,
+    )
+    ctx = get_user_context(request.user)
+    if (
+        request.user.role == User.Role.DEPARTMENT_ADMIN
+        and faculty.batch.department_id
+        and ctx.get('department')
+        and faculty.batch.department_id != ctx['department'].pk
+    ):
+        messages.error(request, 'You do not have access to this invitation letter.')
+        return redirect('portal:gp_invitation_letter')
+    return gp_invitation_pdf_response(faculty.batch, faculty)
+
+
+@role_required(User.Role.DEPARTMENT_ADMIN, User.Role.SEMESTER_ADMIN, User.Role.SUPER_ADMIN)
+def gp_thanks_pdf(request, pk):
+    """Download a single GP thank-you letter as PDF."""
+    from .gp_invitation_letter import gp_thanks_pdf_response
+
+    faculty = get_object_or_404(
+        GPInvitationFaculty.objects.select_related('batch', 'batch__department'),
+        pk=pk,
+    )
+    ctx = get_user_context(request.user)
+    if (
+        request.user.role == User.Role.DEPARTMENT_ADMIN
+        and faculty.batch.department_id
+        and ctx.get('department')
+        and faculty.batch.department_id != ctx['department'].pk
+    ):
+        messages.error(request, 'You do not have access to this thank-you letter.')
+        return redirect('portal:gp_invitation_letter')
+    return gp_thanks_pdf_response(faculty.batch, faculty)
+
+
+@role_required(User.Role.DEPARTMENT_ADMIN, User.Role.SEMESTER_ADMIN, User.Role.SUPER_ADMIN)
+def gp_invitation_email(request, pk):
+    """Email GP invitation letter PDF to one external examiner."""
+    from smtplib import SMTPException
+
+    from .gp_invitation_email import send_gp_invitation_email
+
+    if request.method != 'POST':
+        return redirect('portal:gp_invitation_letter')
+
+    faculty = get_object_or_404(
+        GPInvitationFaculty.objects.select_related('batch', 'batch__department'),
+        pk=pk,
+    )
+    batch = faculty.batch
+    ctx = get_user_context(request.user)
+    if (
+        request.user.role == User.Role.DEPARTMENT_ADMIN
+        and batch.department_id
+        and ctx.get('department')
+        and batch.department_id != ctx['department'].pk
+    ):
+        messages.error(request, 'You do not have access to this invitation letter.')
+        return _gp_invitation_redirect(dept=batch.department, batch=batch)
+
+    try:
+        ok, msg = send_gp_invitation_email(batch, faculty)
+        if ok:
+            messages.success(request, msg)
+        else:
+            messages.error(request, msg)
+    except SMTPException as exc:
+        messages.error(request, f'Email could not be sent: {exc}')
+    except OSError as exc:
+        messages.error(request, f'Email connection failed: {exc}')
+    except Exception as exc:
+        messages.error(request, f'Email failed: {exc}')
+
+    return _gp_invitation_redirect(dept=batch.department, batch=batch)

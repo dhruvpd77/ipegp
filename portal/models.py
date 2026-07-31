@@ -987,3 +987,98 @@ class IPEInvitationFaculty(models.Model):
         safe = ''.join(ch if ch.isalnum() or ch in (' ', '_', '-') else '' for ch in (self.name or 'EXTERNAL'))
         safe = ' '.join(safe.split()).upper() or 'EXTERNAL'
         return f'{safe}_THANK LETTER.pdf'
+
+
+class GPInvitationBatch(models.Model):
+    """Common letter fields for GP Project Examination invitation letters (no subject select)."""
+    department = models.ForeignKey(
+        Department, on_delete=models.CASCADE, null=True, blank=True,
+        related_name='gp_invitation_batches',
+    )
+    letter_date = models.CharField(max_length=100, help_text='Invitation date e.g. 21st March, 2023')
+    subject_line = models.CharField(
+        max_length=400,
+        default='Appointment as an External Examiner for conducting Project Examination of B.E. Semester-III-2023',
+    )
+    subject_name = models.CharField(
+        max_length=250,
+        help_text='Subject name shown on the letter (entered in form)',
+    )
+    exam_date = models.CharField(max_length=100, help_text='Exam date inside schedule box')
+    branch = models.CharField(max_length=200, default='CE/IT/CSD/AIML/AIDS/RAI/CSE')
+    exam_time = models.CharField(max_length=100, default='09:00 AM Onwards')
+    excel_file = models.FileField(upload_to='gp_invitation_excels/', blank=True)
+    created_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='gp_invitation_batches_created',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'GP Invite — {self.subject_name} ({self.exam_date})'
+
+
+class GPInvitationSignature(models.Model):
+    """Advisor signature for GP invitation letters (one per department, or global)."""
+    department = models.OneToOneField(
+        Department, on_delete=models.CASCADE, null=True, blank=True,
+        related_name='gp_invitation_signature',
+    )
+    signature = models.ImageField(upload_to='gp_invitation_signatures/', blank=True)
+    advisor_title = models.CharField(max_length=100, default='Advisor')
+    advisor_name = models.CharField(max_length=150, default='(Mr Rohit Patel)')
+    updated_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='gp_invitation_signatures_updated',
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'GP Invitation Signature'
+        verbose_name_plural = 'GP Invitation Signatures'
+
+    def __str__(self):
+        label = self.department.name if self.department_id else 'Global'
+        return f'GP Signature — {label} — {self.advisor_name}'
+
+    @classmethod
+    def get_for_department(cls, department):
+        if department:
+            obj, _ = cls.objects.get_or_create(department=department)
+            return obj
+        obj = cls.objects.filter(department__isnull=True).order_by('pk').first()
+        if obj:
+            return obj
+        return cls.objects.create(department=None)
+
+
+class GPInvitationFaculty(models.Model):
+    """One external examiner row for a GP invitation batch."""
+    batch = models.ForeignKey(GPInvitationBatch, on_delete=models.CASCADE, related_name='faculties')
+    name = models.CharField(max_length=200)
+    designation = models.CharField(max_length=200, blank=True)
+    college_name = models.CharField(max_length=300, blank=True, verbose_name='Organization')
+    city_state = models.CharField(max_length=200, blank=True)
+    email = models.EmailField(blank=True)
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ['sort_order', 'name']
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def invite_filename(self):
+        safe = ''.join(ch if ch.isalnum() or ch in (' ', '_', '-') else '' for ch in (self.name or 'EXTERNAL'))
+        safe = ' '.join(safe.split()).upper() or 'EXTERNAL'
+        return f'{safe}_GP_INVITE LETTER.pdf'
+
+    @property
+    def thanks_filename(self):
+        safe = ''.join(ch if ch.isalnum() or ch in (' ', '_', '-') else '' for ch in (self.name or 'EXTERNAL'))
+        safe = ' '.join(safe.split()).upper() or 'EXTERNAL'
+        return f'{safe}_GP_THANK LETTER.pdf'

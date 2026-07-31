@@ -1,0 +1,382 @@
+{% extends 'portal/base.html' %}
+{% block title %}GP Invitation Letter{% endblock %}
+{% block content %}
+
+{% include 'portal/includes/section_header.html' with icon='envelope-paper-heart' title='GP Invitation Letter' subtitle='Common form for all subjects — upload Excel and download Project Examination invitation PDFs' %}
+
+{% if show_dept_filter %}
+<div class="filter-bar mb-4 flex-wrap gap-3">
+    <form method="get" class="d-flex align-items-center gap-2">
+        <label>Department:</label>
+        <select name="department" class="form-select form-select-sm" style="width:auto;min-width:180px;" onchange="this.form.submit()">
+            <option value="all" {% if not department %}selected{% endif %}>All Departments</option>
+            {% for d in departments %}
+            <option value="{{ d.pk }}" {% if department and department.pk == d.pk %}selected{% endif %}>{{ d.name }}{% if is_super %} ({{ d.semester.name }}){% endif %}</option>
+            {% endfor %}
+        </select>
+        {% if selected_batch %}<input type="hidden" name="batch" value="{{ selected_batch.pk }}">{% endif %}
+    </form>
+</div>
+{% endif %}
+
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="portal-card form-panel mb-4">
+            <div class="portal-card-header"><i class="bi bi-pen"></i> Advisor Signature</div>
+            <div class="portal-card-body">
+                <p class="small text-muted mb-3">
+                    Shared signature for all GP invitation letters. Upload an image or draw, then save.
+                </p>
+                {% if signature.signature %}
+                <div class="mb-3 text-center p-2 border rounded bg-white">
+                    <div class="small text-muted mb-1">Current signature</div>
+                    <img src="{{ signature.signature.url }}" alt="Advisor signature" style="max-height:70px; max-width:100%;">
+                </div>
+                {% else %}
+                <div class="alert alert-warning py-2 small mb-3">No signature yet — upload or draw one.</div>
+                {% endif %}
+
+                <form method="post" enctype="multipart/form-data" id="signatureForm">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_type" value="save_signature">
+                    <input type="hidden" name="signature_data" id="signatureData" value="">
+                    {% if department %}<input type="hidden" name="department_id" value="{{ department.pk }}">{% endif %}
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small">Title</label>
+                            <input type="text" name="advisor_title" class="form-control form-control-sm"
+                                   value="{{ signature.advisor_title|default:'Advisor' }}">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small">Name</label>
+                            <input type="text" name="advisor_name" class="form-control form-control-sm"
+                                   value="{{ signature.advisor_name|default:'(Mr Rohit Patel)' }}">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small">Upload signature image</label>
+                        <input type="file" name="signature_file" class="form-control form-control-sm"
+                               accept="image/png,image/jpeg,image/jpg,image/webp">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small mb-1">Or draw signature</label>
+                        <div class="border rounded bg-white overflow-hidden">
+                            <canvas id="sigCanvas" width="420" height="140"
+                                    style="width:100%; height:140px; touch-action:none; cursor:crosshair; display:block;"></canvas>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2 mt-2">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="sigClearBtn">
+                                <i class="bi bi-eraser"></i> Clear pad
+                            </button>
+                            <button type="submit" class="btn btn-sm btn-accent" id="sigSaveBtn">
+                                <i class="bi bi-check2"></i> Save signature
+                            </button>
+                        </div>
+                    </div>
+                </form>
+                {% if signature.signature %}
+                <form method="post" class="mt-2" onsubmit="return confirm('Remove the saved GP signature?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_type" value="clear_signature">
+                    {% if department %}<input type="hidden" name="department_id" value="{{ department.pk }}">{% endif %}
+                    <button type="submit" class="btn btn-sm btn-outline-danger">
+                        <i class="bi bi-trash"></i> Remove saved signature
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="portal-card form-panel mb-4">
+            <div class="portal-card-header"><i class="bi bi-envelope-paper"></i> Create GP Letters</div>
+            <div class="portal-card-body">
+                <p class="small text-muted mb-3">
+                    Common form for <strong>all subjects</strong> — enter Subject Name below (no subject dropdown).
+                    Excel columns: Name, Designation, College/Organization, City/State, Email.
+                </p>
+                <form method="post" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_type" value="create">
+                    {% if department %}<input type="hidden" name="department_id" value="{{ department.pk }}">{% endif %}
+
+                    <div class="mb-3">
+                        <label class="form-label" for="{{ form.excel_file.id_for_label }}">{{ form.excel_file.label }}</label>
+                        {{ form.excel_file }}
+                        {% if form.excel_file.help_text %}<div class="form-text">{{ form.excel_file.help_text }}</div>{% endif %}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">{{ form.letter_date.label }}</label>
+                        <input type="text" name="letter_date" class="form-control"
+                               value="{{ form.letter_date.value|default:'' }}"
+                               placeholder="e.g. 21st March, 2023" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">{{ form.subject_line.label }}</label>
+                        <input type="text" name="subject_line" class="form-control"
+                               value="{{ form.subject_line.value|default:form.subject_line.field.initial }}" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">{{ form.subject_name.label }}</label>
+                        <input type="text" name="subject_name" class="form-control"
+                               value="{{ form.subject_name.value|default:'' }}"
+                               placeholder="e.g. Fundamentals of Computer Science using Python - II" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">{{ form.exam_date.label }}</label>
+                        <input type="text" name="exam_date" class="form-control"
+                               value="{{ form.exam_date.value|default:'' }}"
+                               placeholder="e.g. 24th March 2023" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">{{ form.branch.label }}</label>
+                        <input type="text" name="branch" class="form-control"
+                               value="{{ form.branch.value|default:form.branch.field.initial }}" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">{{ form.exam_time.label }}</label>
+                        <input type="text" name="exam_time" class="form-control"
+                               value="{{ form.exam_time.value|default:form.exam_time.field.initial }}" required>
+                    </div>
+                    <button type="submit" class="btn btn-accent w-100">
+                        <i class="bi bi-envelope-paper"></i> Generate GP Letters from Excel
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        {% if batches %}
+        <div class="portal-card form-panel">
+            <div class="portal-card-header"><i class="bi bi-clock-history"></i> Previous Batches</div>
+            <div class="portal-card-body p-0">
+                <ul class="list-group list-group-flush">
+                    {% for b in batches %}
+                    <li class="list-group-item d-flex justify-content-between align-items-start {% if selected_batch and selected_batch.pk == b.pk %}bg-light{% endif %}">
+                        <a href="?batch={{ b.pk }}{% if department %}&department={{ department.pk }}{% endif %}" class="text-decoration-none flex-grow-1 pe-2">
+                            <div class="fw-semibold small">{{ b.subject_name }}</div>
+                            <div class="text-muted" style="font-size:0.8rem;">
+                                {{ b.exam_date }} · {{ b.faculties.count }} examiner(s)
+                            </div>
+                        </a>
+                        <form method="post" onsubmit="return confirm('Delete this batch and all its letters?');">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_type" value="delete_batch">
+                            <input type="hidden" name="batch_id" value="{{ b.pk }}">
+                            {% if department %}<input type="hidden" name="department_id" value="{{ department.pk }}">{% endif %}
+                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </form>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="col-lg-7">
+        {% if selected_batch %}
+        <div class="portal-card">
+            <div class="portal-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span><i class="bi bi-people"></i> External Examiners — Download Letters</span>
+                <span class="badge bg-secondary">{{ selected_batch.faculties.count }} letter(s)</span>
+            </div>
+            <div class="portal-card-body">
+                <div class="small text-muted mb-3">
+                    <div><strong>Subject Name:</strong> {{ selected_batch.subject_name }}</div>
+                    <div><strong>Invitation Date:</strong> {{ selected_batch.letter_date }}</div>
+                    <div><strong>Subject:</strong> {{ selected_batch.subject_line }}</div>
+                    <div><strong>Exam Date:</strong> {{ selected_batch.exam_date }}</div>
+                    <div><strong>Branch:</strong> {{ selected_batch.branch }}</div>
+                    <div><strong>Exam Time:</strong> {{ selected_batch.exam_time }}</div>
+                </div>
+
+                <form method="post" id="gpEmailSelectedForm"
+                      onsubmit="return document.querySelectorAll('.gp-fac-check:checked').length > 0 || (alert('Select at least one examiner.'), false);">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_type" value="email_selected">
+                    <input type="hidden" name="batch_id" value="{{ selected_batch.pk }}">
+                    {% if department %}<input type="hidden" name="department_id" value="{{ department.pk }}">{% endif %}
+
+                    <div class="d-flex flex-wrap gap-2 mb-3">
+                        <button type="submit" class="btn btn-sm btn-outline-primary"
+                                onclick="return confirm('Send GP invitation letter emails to all selected examiners?');">
+                            <i class="bi bi-envelope-at"></i> Email All Selected
+                        </button>
+                        <span class="small text-muted align-self-center">Sends invitation letter PDF only (Group Project draft).</span>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th style="width:36px;">
+                                        <input type="checkbox" class="form-check-input" id="gpSelectAll" title="Select all">
+                                    </th>
+                                    <th>#</th>
+                                    <th>Name</th>
+                                    <th>Designation</th>
+                                    <th>Organization</th>
+                                    <th>City/State</th>
+                                    <th>Email</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for f in selected_batch.faculties.all %}
+                                <tr>
+                                    <td>
+                                        <input type="checkbox" class="form-check-input gp-fac-check" name="faculty_ids"
+                                               value="{{ f.pk }}" {% if not f.email %}disabled title="No email"{% endif %}>
+                                    </td>
+                                    <td>{{ forloop.counter }}</td>
+                                    <td class="fw-semibold">{{ f.name }}</td>
+                                    <td>{{ f.designation|default:"—" }}</td>
+                                    <td>{{ f.college_name|default:"—" }}</td>
+                                    <td>{{ f.city_state|default:"—" }}</td>
+                                    <td class="small">{{ f.email|default:"—" }}</td>
+                                    <td class="text-nowrap">
+                                        <a href="{% url 'portal:gp_invitation_pdf' f.pk %}" class="btn btn-sm btn-primary-custom" title="Download Invitation Letter">
+                                            <i class="bi bi-download"></i> Invite
+                                        </a>
+                                        <a href="{% url 'portal:gp_thanks_pdf' f.pk %}" class="btn btn-sm btn-outline-success" title="Download Thanks Letter">
+                                            <i class="bi bi-envelope-heart"></i> Thanks
+                                        </a>
+                                        {% if f.email %}
+                                        <button type="button" class="btn btn-sm btn-outline-primary gp-email-one"
+                                                data-action="{% url 'portal:gp_invitation_email' f.pk %}"
+                                                data-email="{{ f.email }}"
+                                                title="Email invitation letter to {{ f.email }}">
+                                            <i class="bi bi-envelope-at"></i> Email
+                                        </button>
+                                        {% else %}
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" disabled title="No email">
+                                            <i class="bi bi-envelope-at"></i> Email
+                                        </button>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="8" class="text-muted text-center py-4">No faculty in this batch.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </form>
+
+                <form method="post" id="gpEmailOneForm" class="d-none">
+                    {% csrf_token %}
+                </form>
+
+                <p class="small text-muted mt-3 mb-0">
+                    Invite PDF: <code>NAME_GP_INVITE LETTER.pdf</code> ·
+                    Thanks PDF: <code>NAME_GP_THANK LETTER.pdf</code> ·
+                    <strong>Email</strong> / <strong>Email All Selected</strong> send the invitation letter only
+                    with a Group Project draft from <code>ipeljiet@gmail.com</code>.
+                </p>
+            </div>
+        </div>
+        {% else %}
+        <div class="portal-card">
+            <div class="portal-card-body text-center text-muted py-5">
+                <i class="bi bi-envelope-paper display-6 d-block mb-3 opacity-50"></i>
+                Fill the form and upload Excel to generate GP invitation letters.
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+(function () {
+    const selectAll = document.getElementById('gpSelectAll');
+    if (selectAll) {
+        selectAll.addEventListener('change', function () {
+            document.querySelectorAll('.gp-fac-check:not(:disabled)').forEach(function (cb) {
+                cb.checked = selectAll.checked;
+            });
+        });
+    }
+    const oneForm = document.getElementById('gpEmailOneForm');
+    document.querySelectorAll('.gp-email-one').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const email = btn.getAttribute('data-email') || '';
+            if (!confirm('Send GP invitation email with letter to ' + email + '?')) return;
+            oneForm.action = btn.getAttribute('data-action');
+            oneForm.submit();
+        });
+    });
+})();
+(function () {
+    const canvas = document.getElementById('sigCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const form = document.getElementById('signatureForm');
+    const dataInput = document.getElementById('signatureData');
+    const clearBtn = document.getElementById('sigClearBtn');
+    let drawing = false;
+    let dirty = false;
+    let lastX = 0, lastY = 0;
+
+    function resizeCanvas() {
+        const ratio = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(280, Math.floor(rect.width));
+        const h = 140;
+        canvas.width = w * ratio;
+        canvas.height = h * ratio;
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        ctx.lineWidth = 2.5;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#111827';
+        dirty = false;
+    }
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+
+    function pos(e) {
+        const r = canvas.getBoundingClientRect();
+        const src = e.touches ? e.touches[0] : e;
+        return { x: src.clientX - r.left, y: src.clientY - r.top };
+    }
+    function start(e) {
+        drawing = true;
+        const p = pos(e);
+        lastX = p.x; lastY = p.y;
+        e.preventDefault();
+    }
+    function move(e) {
+        if (!drawing) return;
+        const p = pos(e);
+        ctx.beginPath();
+        ctx.moveTo(lastX, lastY);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+        lastX = p.x; lastY = p.y;
+        dirty = true;
+        e.preventDefault();
+    }
+    function end() { drawing = false; }
+
+    canvas.addEventListener('mousedown', start);
+    canvas.addEventListener('mousemove', move);
+    canvas.addEventListener('mouseup', end);
+    canvas.addEventListener('mouseleave', end);
+    canvas.addEventListener('touchstart', start, { passive: false });
+    canvas.addEventListener('touchmove', move, { passive: false });
+    canvas.addEventListener('touchend', end);
+
+    if (clearBtn) clearBtn.addEventListener('click', function () {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        dirty = false;
+        dataInput.value = '';
+    });
+    if (form) form.addEventListener('submit', function () {
+        if (dirty) dataInput.value = canvas.toDataURL('image/png');
+    });
+})();
+</script>
+{% endblock %}

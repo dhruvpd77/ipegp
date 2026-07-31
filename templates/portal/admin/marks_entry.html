@@ -74,7 +74,6 @@
                         <th>Batch / Split</th>
                         <th>Internal Faculty</th>
                         <th>External Faculty</th>
-                        <th>Role</th>
                         <th>Room</th>
                         <th>Status</th>
                         <th>Last Saved</th>
@@ -92,41 +91,34 @@
                     <td class="fw-semibold">{{ d.subject.name }}</td>
                     <td><span class="badge bg-primary">{{ d.batch }}</span></td>
                     <td>
-                        {% if d.duty_role == 'INTERNAL' %}
-                        <i class="bi bi-person-badge text-muted me-1"></i>{{ d.faculty.name }}
+                        {% if row.internal_name %}
+                        <i class="bi bi-person-badge text-muted me-1"></i>{{ row.internal_name }}
                         {% else %}—{% endif %}
                     </td>
                     <td>
-                        {% if d.duty_role == 'EXTERNAL' %}
-                        <i class="bi bi-person-badge text-muted me-1"></i>{{ d.faculty.name }}
+                        {% if row.external_name %}
+                        <i class="bi bi-person-badge text-muted me-1"></i>{{ row.external_name }}
                         {% else %}—{% endif %}
                     </td>
-                    <td>
-                        {% if d.duty_role == 'INTERNAL' %}
-                        <span class="badge bg-info text-dark">Internal</span>
-                        {% else %}
-                        <span class="badge bg-secondary">External</span>
-                        {% endif %}
-                    </td>
-                    <td class="small">{{ d.room_no|default:"—" }}</td>
+                    <td class="small">{{ row.room_no|default:"—" }}</td>
                     <td>
                         {% if row.marks_status == 'completed' %}
                         <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Completed</span>
                         {% else %}
                         <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split me-1"></i>Pending</span>
                         {% endif %}
-                        {% if d.marks_locked %}
+                        {% if row.is_locked %}
                         <span class="badge bg-secondary ms-1"><i class="bi bi-lock-fill me-1"></i>Locked</span>
                         {% endif %}
-                        {% if d.final_locked %}
+                        {% if row.is_final_locked %}
                         <span class="badge bg-dark ms-1"><i class="bi bi-shield-lock-fill me-1"></i>Final Lock</span>
                         {% endif %}
                     </td>
                     <td class="small text-muted">
-                        {% if d.marks_saved_at %}{{ d.marks_saved_at|date:"d M Y, h:i A" }}{% else %}—{% endif %}
+                        {% if row.marks_saved_at %}{{ row.marks_saved_at|date:"d M Y, h:i A" }}{% else %}—{% endif %}
                     </td>
                     <td class="small text-muted">
-                        {% if d.final_locked_at %}{{ d.final_locked_at|date:"d M Y, h:i A" }}{% elif d.marks_locked_at %}{{ d.marks_locked_at|date:"d M Y, h:i A" }}{% else %}—{% endif %}
+                        {% if row.locked_display_at %}{{ row.locked_display_at|date:"d M Y, h:i A" }}{% else %}—{% endif %}
                     </td>
                     <td>
                         <a href="{% url 'portal:admin_marks_entry_view' d.pk %}" class="btn btn-sm {% if row.can_edit %}btn-primary-custom{% else %}btn-accent{% endif %}">
@@ -152,7 +144,6 @@
                         <i class="bi bi-person-badge text-muted me-1"></i>{{ g.external_faculty_name|default:g.external_faculty.name }}
                         {% else %}—{% endif %}
                     </td>
-                    <td><span class="badge bg-primary">GP Split</span></td>
                     <td class="small">{{ g.room_no|default:"—" }}</td>
                     <td>
                         {% if row.marks_status == 'completed' %}
@@ -187,7 +178,7 @@
                 {% endif %}
                 {% empty %}
                 <tr>
-                    <td colspan="12" class="text-center text-muted py-4">
+                    <td colspan="11" class="text-center text-muted py-4">
                         No faculty duties found for this selection.
                         {% if not exam_type and not selected_subject %}
                         Try filtering by exam type or subject, or assign duties from Faculty Duty IPE / Faculty Duty GP.

@@ -801,3 +801,52 @@ class IPEInvitationCreateForm(forms.Form):
             'placeholder': 'e.g. 9:00 am onwards',
         }),
     )
+
+
+class GPInvitationCreateForm(forms.Form):
+    """Common GP invitation letter form — no subject dropdown; subject name is typed."""
+    excel_file = forms.FileField(
+        label='Excel — External Faculty List',
+        required=True,
+        widget=forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': '.xlsx,.xls'}),
+        help_text='Columns: Name, Designation, College/Organization, City/State, Email',
+    )
+    letter_date = forms.CharField(
+        label='Invitation Date',
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'e.g. 21st March, 2023',
+        }),
+    )
+    subject_line = forms.CharField(
+        label='Subject (letter heading)',
+        initial='Appointment as an External Examiner for conducting Project Examination of B.E. Semester-III-2023',
+        widget=forms.TextInput(attrs={'class': 'form-control'}),
+    )
+    subject_name = forms.CharField(
+        label='Subject Name',
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'e.g. Fundamentals of Computer Science using Python - II',
+        }),
+    )
+    exam_date = forms.CharField(
+        label='Exam Date',
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'e.g. 24th March 2023',
+        }),
+    )
+    branch = forms.CharField(
+        label='Branch',
+        initial='CE/IT/CSD/AIML/AIDS/RAI/CSE',
+        widget=forms.TextInput(attrs={'class': 'form-control'}),
+    )
+    exam_time = forms.CharField(
+        label='Exam Time',
+        initial='09:00 AM Onwards',
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'e.g. 09:00 AM Onwards',
+        }),
+    )
