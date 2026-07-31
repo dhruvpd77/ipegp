@@ -28,20 +28,26 @@ DEFAULT_EXTERNAL_FIELDS = [
     ('Bank Name', 'bank_name', 'text', '', True, 13),
     ('IFSC Code', 'ifsc_code', 'text', '', True, 14),
     ('Bank Branch', 'bank_branch', 'text', '', True, 15),
-    ('Address', 'address', 'textarea', '', True, 16),
+    (
+        'Bank Passbook Photo',
+        'bank_passbook_photo', 'photo',
+        'Upload a clear photo of your bank passbook first page / cancelled cheque',
+        True, 16,
+    ),
+    ('Address', 'address', 'textarea', '', True, 17),
     (
         'TA in KM (One Way)',
         'ta_km_one_way', 'number',
         'Travel allowance distance in KM (one way)',
-        False, 17,
+        False, 18,
     ),
     (
         'Amount for TA (1KM = Rs 8)',
         'ta_amount', 'number',
         'Auto-calculated as KM × 8 if left blank',
-        False, 18,
+        False, 19,
     ),
-    ('Food (Reg/Jain)', 'food_preference', 'select', '', True, 19),
+    ('Food (Reg/Jain)', 'food_preference', 'select', '', True, 20),
 ]
 
 
@@ -64,6 +70,37 @@ def seed_external_form_fields(reg_form):
         )
         created += 1
     return created
+
+
+def ensure_bank_passbook_field(reg_form):
+    """
+    Ensure bank_passbook_photo exists on an existing registration form.
+    Older forms were seeded without this field; My Profile / Become External need it.
+    """
+    if not reg_form:
+        return False
+    if reg_form.fields.filter(field_name='bank_passbook_photo').exists():
+        return False
+    anchor = (
+        reg_form.fields.filter(field_name__in=['bank_branch', 'bank_name', 'bank_account_number'])
+        .order_by('-order')
+        .first()
+    )
+    order = (anchor.order + 1) if anchor else (reg_form.fields.count() + 1)
+    # Shift later fields so passbook sits with bank details
+    for fld in reg_form.fields.filter(order__gte=order).order_by('-order'):
+        fld.order = fld.order + 1
+        fld.save(update_fields=['order'])
+    ExternalRegistrationField.objects.create(
+        form=reg_form,
+        field_name='bank_passbook_photo',
+        field_label='Bank Passbook Photo',
+        field_type=ExternalRegistrationField.FieldType.PHOTO,
+        help_text='Upload a clear photo of your bank passbook first page / cancelled cheque',
+        is_required=True,
+        order=order,
+    )
+    return True
 
 
 def _widget_for_external_field(field):

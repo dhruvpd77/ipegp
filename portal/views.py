@@ -29,7 +29,7 @@ from .forms import (
 )
 from .external_form_utils import (
     build_external_registration_form, save_external_submission,
-    seed_external_form_fields, unique_field_name,
+    seed_external_form_fields, ensure_bank_passbook_field, unique_field_name,
     build_accepted_externals_excel, find_submission_for_external_faculty,
     update_external_submission, import_external_responses_excel,
     find_permanent_external_by_email, find_verified_submission_by_email,
@@ -3212,6 +3212,8 @@ def external_faculty_profile(request):
 
     submission = find_submission_for_external_faculty(faculty)
     profile_form = None
+    if submission:
+        ensure_bank_passbook_field(submission.form)
 
     if request.method == 'POST' and submission:
         action = request.POST.get('action')
@@ -3253,6 +3255,7 @@ def external_faculty_profile(request):
 
     field_rows = []
     photo_url = ''
+    bank_passbook_url = ''
     registration_matched = bool(submission)
     if submission:
         if profile_form is None:
@@ -3263,11 +3266,12 @@ def external_faculty_profile(request):
                     continue
                 initial[field.field_name] = (submission.field_data or {}).get(field.field_name, '')
             profile_form = FormClass(initial=initial)
+        data = submission.field_data or {}
+        photo_url = submission.photograph_url or ''
+        bank_passbook_url = submission.bank_passbook_url or ''
         for field in submission.form.fields.all():
-            val = (submission.field_data or {}).get(field.field_name, '')
+            val = data.get(field.field_name, '')
             is_photo = field.field_type == ExternalRegistrationField.FieldType.PHOTO
-            if is_photo and val:
-                photo_url = f'/media/{val}'
             field_rows.append({
                 'label': field.field_label,
                 'value': val or 'N/A',
@@ -3313,6 +3317,7 @@ def external_faculty_profile(request):
         'registration_matched': registration_matched,
         'field_rows': field_rows,
         'photo_url': photo_url,
+        'bank_passbook_url': bank_passbook_url,
         'profile_form': profile_form,
     })
 
@@ -4786,6 +4791,7 @@ def become_external_register(request, form_pk):
         if not request.session.get('ext_reg_date') or not request.session.get('ext_reg_subject'):
             return redirect('portal:become_external_returning', form_pk=reg_form.pk)
 
+    ensure_bank_passbook_field(reg_form)
     FormClass = build_external_registration_form(reg_form, for_edit=(mode == 'returning'))
 
     if request.method == 'POST' and request.POST.get('action') == 'submit_registration':
@@ -4936,6 +4942,7 @@ def external_form_create(request):
 @role_required(User.Role.SUPER_ADMIN)
 def external_form_fields(request, pk):
     reg_form = get_object_or_404(ExternalRegistrationForm, pk=pk)
+    ensure_bank_passbook_field(reg_form)
 
     if request.method == 'POST' and request.POST.get('form_type') == 'toggle_active':
         reg_form.is_active = not reg_form.is_active
