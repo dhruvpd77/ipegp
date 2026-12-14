@@ -916,7 +916,7 @@ GP_MARKSHEET_WIDTH_LIMITS = {
     'total': (10, 14),
     'gender_diversity': (10, 12),
     'religion_diversity': (10, 12),
-    'case': (8, 11),
+    'case': (10, 16),
     'final_marks': (11, 15),
 }
 
@@ -1025,6 +1025,7 @@ def _build_gp_marksheet_sheet(
     )
     from .gp_utils import (
         gp_case_code,
+        gp_case_extra_percent,
         gp_religion_diversity_code,
         gp_gender_diversity_value,
         compute_gp_final_marks,
@@ -1139,6 +1140,8 @@ def _build_gp_marksheet_sheet(
             )
         religion_code = gp_religion_diversity_code(group)
         case_code = gp_case_code(group)
+        extra_percent = gp_case_extra_percent(group)
+        extra_label = group.project_case.extra_percent_label if group.project_case_id else ''
         start_row = data_row
         group_fill = PatternFill('solid', fgColor=dark if group_idx % 2 == 0 else light)
 
@@ -1170,6 +1173,8 @@ def _build_gp_marksheet_sheet(
                 )
                 if val is None:
                     continue
+                if col_def['key'] == 'case' and extra_label and val != '':
+                    val = f'{val} (+{extra_label}%)'
                 if col_def['key'] == 'roll_no':
                     val = _gp_cell_str(val)
                 elif col_def['key'] == 'enrollment_no':
@@ -1224,6 +1229,7 @@ def _build_gp_marksheet_sheet(
                 elif row_has_marks:
                     final_val = compute_gp_final_marks(
                         row_program_total, case_code, g_div_val, religion_code,
+                        extra_percent=extra_percent,
                     )
                 else:
                     final_val = ''
@@ -2244,6 +2250,7 @@ def _gp_group_blocks_for_duty(gp_duty, existing_marks, editable_cols, display_co
     from .gp_utils import (
         _batch_palette,
         gp_case_code,
+        gp_case_extra_percent,
         gp_gender_diversity_value,
         gp_religion_diversity_code,
         compute_gp_final_marks,
@@ -2270,10 +2277,14 @@ def _gp_group_blocks_for_duty(gp_duty, existing_marks, editable_cols, display_co
             continue
 
         gid = group_to_gid.get(group) or _read_group_id(group) or f'{gp_duty.batch}_{group_idx}'
+        extra_percent = gp_case_extra_percent(group)
+        extra_label = group.project_case.extra_percent_label if group.project_case_id else ''
         group_meta = {
             'group_id': gid,
             'religion_diversity': _gp_meta_display(gp_religion_diversity_code(group)),
             'case': _gp_meta_display(gp_case_code(group)),
+            'extra_percent': extra_percent,
+            'extra_percent_label': extra_label,
         }
         fill_color = dark if group_idx % 2 == 0 else light
         rows = []
@@ -2319,6 +2330,7 @@ def _gp_group_blocks_for_duty(gp_duty, existing_marks, editable_cols, display_co
                 religion_display = group_meta.get('religion_diversity', '')
                 final_val = compute_gp_final_marks(
                     total_val, case_display, g_div_display, religion_display,
+                    extra_percent=group_meta.get('extra_percent', 0),
                 )
             rows.append({
                 'student': student,
@@ -2329,6 +2341,8 @@ def _gp_group_blocks_for_duty(gp_duty, existing_marks, editable_cols, display_co
                 'total': total_val,
                 'final_total': final_val,
                 'case_code': group_meta.get('case', ''),
+                'extra_percent': group_meta.get('extra_percent', 0),
+                'extra_percent_label': group_meta.get('extra_percent_label', ''),
                 'gender_diversity': _gp_meta_display(gp_gender_diversity_value(
                     group, getattr(detail, 'gender', '') or '',
                 )),

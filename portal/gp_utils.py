@@ -362,6 +362,19 @@ def subjects_for_department(dept):
     ).order_by('name')
 
 
+def max_members_for_subjects(subjects):
+    """Group size for a selection. A practical bundle uses the smallest subject limit."""
+    limits = []
+    for subj in subjects or []:
+        try:
+            limit = int(getattr(subj, 'max_group_members', None) or MAX_GP_GROUP_MEMBERS)
+        except (TypeError, ValueError):
+            limit = MAX_GP_GROUP_MEMBERS
+        if limit > 0:
+            limits.append(limit)
+    return min(limits) if limits else MAX_GP_GROUP_MEMBERS
+
+
 def build_gp_subject_selection_options(subjects):
     """Theory subjects individually; all practical subjects as one combined option."""
     subject_list = list(subjects)
@@ -373,7 +386,11 @@ def build_gp_subject_selection_options(subjects):
             'value': f'T-{s.pk}',
             'label': f'{s.name} (Theory)',
             'mode': 'theory',
-            'subjects': [{'pk': s.pk, 'name': s.name}],
+            'subjects': [{
+                'pk': s.pk,
+                'name': s.name,
+                'maxMembers': s.max_group_members or MAX_GP_GROUP_MEMBERS,
+            }],
         })
     if practical:
         names = ' + '.join(s.name for s in practical)
@@ -382,7 +399,11 @@ def build_gp_subject_selection_options(subjects):
             'value': f'P-{pks}',
             'label': f'{names} (Practical)',
             'mode': 'practical',
-            'subjects': [{'pk': s.pk, 'name': s.name} for s in practical],
+            'subjects': [{
+                'pk': s.pk,
+                'name': s.name,
+                'maxMembers': s.max_group_members or MAX_GP_GROUP_MEMBERS,
+            } for s in practical],
         })
     return options
 
@@ -625,8 +646,9 @@ def save_gp_submission(student, dept, post, group=None):
         selected_pks.insert(0, student.pk)
 
     unique_members = list(dict.fromkeys(selected_pks))
-    if len(unique_members) > MAX_GP_GROUP_MEMBERS:
-        errors.append(f'A group can have at most {MAX_GP_GROUP_MEMBERS} members.')
+    member_limit = max_members_for_subjects([entry['subject'] for entry in subject_entries])
+    if len(unique_members) > member_limit:
+        errors.append(f'A group can have at most {member_limit} members for the selected subject.')
         return None, errors
     selected_pks = unique_members
 
@@ -792,13 +814,29 @@ def gp_gender_diversity_code(group):
     return gp_gender_diversity_value(group, '')
 
 
-def compute_gp_final_marks(program_total, case_code, gender_div, religion_div):
+def gp_case_extra_percent(group):
+    """Extra marks percentage stored on the group's project case. 0 when unset."""
+    if not getattr(group, 'project_case_id', None):
+        return 0
+    case = group.project_case
+    if not case:
+        return 0
+    try:
+        return float(case.extra_marks_percent or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def compute_gp_final_marks(program_total, case_code, gender_div, religion_div, extra_percent=None):
     """
-    GP Final Marks (out of 50 base + bonuses):
+    GP Final Marks:
       program total (sum of mark columns)
-      + ceil(5% of program total) when Case is 1
+      + ceil(extra_percent% of program total) from the selected case
       + gender diversity (0 / 1 / 2 per student)
       + religion diversity (0 / 1)
+
+    Pass extra_percent from the case (0 means no case bonus).
+    When it is omitted, Case 1 still uses 5% so older callers keep the previous total.
     """
     if program_total in (None, '', 'AB'):
         return program_total if program_total == 'AB' else ''
@@ -807,13 +845,21 @@ def compute_gp_final_marks(program_total, case_code, gender_div, religion_div):
     except (TypeError, ValueError):
         return ''
 
+    if extra_percent is None:
+        try:
+            case_num = int(case_code) if case_code not in (None, '') else None
+        except (TypeError, ValueError):
+            case_num = None
+        extra_percent = 5 if case_num == 1 else 0
+    else:
+        try:
+            extra_percent = float(extra_percent)
+        except (TypeError, ValueError):
+            extra_percent = 0
+
     bonus = 0
-    try:
-        case_num = int(case_code) if case_code not in (None, '') else None
-    except (TypeError, ValueError):
-        case_num = None
-    if case_num == 1:
-        bonus = math.ceil(base * 0.05)
+    if extra_percent > 0:
+        bonus = math.ceil(base * (extra_percent / 100.0))
 
     try:
         g_div = int(gender_div) if gender_div not in (None, '') else 0

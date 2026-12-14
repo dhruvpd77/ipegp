@@ -2,7 +2,7 @@
 {% load static tz %}
 {% block title %}GP Project{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/gp-project.css' %}?v=9">
+<link rel="stylesheet" href="{% static 'css/gp-project.css' %}?v=10">
 {% endblock %}
 {% block content %}
 <div class="gp-page">
@@ -65,7 +65,8 @@
                             <option value="{{ opt.value }}" {% if initial_subject_selection == opt.value %}selected{% endif %}>{{ opt.label }}</option>
                             {% endfor %}
                         </select>
-                        <p class="gp-hint mt-2 mb-0">Theory subjects are listed separately. All practical subjects are combined into one option.</p>
+                        <p class="gp-hint mt-2 mb-1" id="gpSubjectMemberLimit">Choose a subject to see how many members are allowed.</p>
+                        <p class="gp-hint mb-0">Theory subjects are listed separately. All practical subjects are combined into one option.</p>
                     </div>
 
                     <div id="gpSubjectDetails"></div>
@@ -126,7 +127,7 @@
 
                     <div class="gp-panel">
                         <label class="gp-label"><span class="gp-num gp-step-members">4</span> Group Members</label>
-                        <p class="gp-hint">Select a subject first. Students already in any project group (same batch) are hidden. Maximum {{ max_group_members }} members per group.</p>
+                        <p class="gp-hint" id="gpMemberLimitText">Select a subject first. Students already in any project group (same batch) are hidden. Maximum {{ max_group_members }} members per group.</p>
                         <div id="memberRows"></div>
                         <p class="gp-hint gp-member-limit-hint" id="addMemberLimitHint" hidden>Maximum {{ max_group_members }} members allowed in one group.</p>
                         <button type="button" class="btn gp-btn-outline w-100 mt-2" id="addMemberBtn">
@@ -188,6 +189,9 @@
                         {% if g.linked_batch_id and g.project_case %}
                         <span class="gp-project-case-badge">{{ g.project_case.name }}</span>
                         {% endif %}
+                        {% if g.project_case.extra_percent_label %}
+                        <span class="gp-extra-badge">+{{ g.project_case.extra_percent_label }}% extra</span>
+                        {% endif %}
                     </div>
 
                     <table class="gp-details-table">
@@ -198,9 +202,19 @@
                             </tr>
                             <tr>
                                 <th>Case</th>
-                                <td>{{ g.project_case.name|default:"—" }}</td>
+                                <td>
+                                    {{ g.project_case.name|default:"—" }}
+                                    {% if g.project_case.description %}
+                                    <div class="gp-hint mb-0 mt-1">{{ g.project_case.description }}</div>
+                                    {% endif %}
+                                </td>
                                 <th>Subject</th>
-                                <td>{{ g.subject.name|default:"—" }}</td>
+                                <td>
+                                    {{ g.subject.name|default:"—" }}
+                                    {% if g.project_case.extra_percent_label %}
+                                    <div class="gp-extra-marks gp-extra-marks-inline">+{{ g.project_case.extra_percent_label }}% extra marks on this subject</div>
+                                    {% endif %}
+                                </td>
                             </tr>
                             <tr>
                                 <th>Gender Diversity</th>
@@ -262,9 +276,12 @@
                     <div class="gp-project-footer">
                         {% if g.linked_batch_id and g.project_case %}
                         <span class="small text-muted d-block mb-2"><i class="bi bi-link-45deg"></i> Combined practical submission —
+                        {% if g.project_case.description %}{{ g.project_case.description }}{% else %}
                         {% with cname=g.project_case.name|lower %}
                         {% if cname == "case 1" or "case 1" in cname %}same project title for all subjects{% else %}separate title per subject{% endif %}
                         {% endwith %}
+                        {% endif %}
+                        {% if g.project_case.extra_percent_label %} · +{{ g.project_case.extra_percent_label }}% on each subject marksheet{% endif %}
                         </span>
                         {% elif g.linked_batch_id %}
                         <span class="small text-muted d-block mb-2"><i class="bi bi-link-45deg"></i> Combined practical submission</span>
@@ -369,7 +386,7 @@ const TAKEN_TITLES_BY_SUBJECT = {{ taken_titles_by_subject_json|safe }};
 const STUDENT_BATCH = "{{ student.batch|escapejs }}";
 const BUNDLE_ENTRIES = {{ bundle_entries_json|safe }};
 const PROJECT_CASES = [
-    {% for c in project_cases %}{ pk: {{ c.pk }}, name: "{{ c.name|escapejs }}" }{% if not forloop.last %},{% endif %}{% endfor %}
+    {% for c in project_cases %}{ pk: {{ c.pk }}, name: "{{ c.name|escapejs }}", description: "{{ c.description|escapejs }}", extraPercent: {{ c.extra_marks_percent|default:"0" }} }{% if not forloop.last %},{% endif %}{% endfor %}
 ];
 const GENDER_HTML = `{% for val, label in gender_choices %}<option value="{{ val }}">{{ label }}</option>{% endfor %}`;
 const RELIGION_CHOICES = {{ religion_choices_json|safe }};
@@ -444,6 +461,55 @@ function caseOptions(selectedId) {
     return h;
 }
 
+function caseById(caseId) {
+    return PROJECT_CASES.find(x => String(x.pk) === String(caseId)) || null;
+}
+
+function formatExtraPercent(value) {
+    const n = Number(value);
+    if (!n || n <= 0) return '';
+    if (Math.abs(n - Math.round(n)) < 0.001) return String(Math.round(n));
+    return String(Math.round(n * 100) / 100);
+}
+
+function extraMarksHtml(caseId, subjects) {
+    const selected = caseById(caseId);
+    const label = selected ? formatExtraPercent(selected.extraPercent) : '';
+    if (!label) return '';
+    const names = subjects && subjects.length ? subjectNamesList(subjects) : '';
+    const where = names ? ` on ${names}` : ' on this subject';
+    return `<div class="gp-extra-marks"><i class="bi bi-plus-circle-fill"></i> Extra marks: <strong>${label}%</strong>${where}. Added in the marksheet total.</div>`;
+}
+
+function caseHintText(caseId, opt) {
+    const names = opt && opt.subjects && opt.subjects.length ? subjectNamesList(opt.subjects) : '';
+    if (!caseId) {
+        const lines = PROJECT_CASES.map(c => {
+            const desc = (c.description || '').trim();
+            const pct = formatExtraPercent(c.extraPercent);
+            if (!desc && !pct) return '';
+            let line = c.name;
+            if (desc) line += ': ' + desc;
+            if (pct) line += ' Extra marks: ' + pct + '% on each subject.';
+            return line;
+        }).filter(Boolean);
+        if (lines.length) return lines.join('\n');
+        if (names) {
+            return `Select Case 1 for one combined project across all subjects (${names}), or Case 2 for a different project title in each subject.`;
+        }
+        return 'Choose a project case.';
+    }
+    const selected = caseById(caseId);
+    const desc = selected && (selected.description || '').trim();
+    if (desc) return desc;
+    if (isCombinedCase(caseId)) {
+        const who = names ? ` (${names})` : '';
+        return `Case 1 means one combined project for all selected subjects${who}. You will enter a single project title used for every subject.`;
+    }
+    const who = names ? ` (${names})` : '';
+    return `This case means a different project for each subject${who}. Enter a separate project title for every subject.`;
+}
+
 function fillFacultyInitials() {
     const ids = getActiveSubjectIds();
     const parts = ids.map(id => FACULTY_BY_SUBJECT[id]).filter(Boolean);
@@ -465,22 +531,19 @@ function subjectNamesList(subjects) {
 function updateCaseInstructions(caseId, opt) {
     const box = document.getElementById('gpCaseInstructions');
     const text = document.getElementById('gpCaseInstructionsText');
-    if (!box || !text || !opt || opt.subjects.length < 2) {
-        if (box) box.hidden = true;
-        return;
-    }
-    const names = subjectNamesList(opt.subjects);
-    if (!caseId) {
-        box.hidden = false;
-        text.textContent = `Select Case 1 for one combined project across all subjects (${names}), or Case 2 for a different project title in each subject.`;
+    const hint = document.getElementById('gpCaseHint');
+    const message = opt ? caseHintText(caseId, opt) : '';
+    if (hint) hint.textContent = message;
+    if (!box || !text) return;
+    if (!opt) {
+        box.hidden = true;
+        text.textContent = '';
         return;
     }
     box.hidden = false;
-    if (isCombinedCase(caseId)) {
-        text.textContent = `Case 1 means one combined project for all selected subjects (${names}). You will enter a single project title used for every subject.`;
-    } else {
-        text.textContent = `Case 2 means a different project for each subject (${names}). Enter a separate project title for every subject.`;
-    }
+    const selected = caseById(caseId);
+    const pct = selected ? formatExtraPercent(selected.extraPercent) : '';
+    text.textContent = pct ? `${message}\nExtra marks: ${pct}% on each subject, added in the marksheet total.` : message;
 }
 
 function updateStepNumbers(detailSteps) {
@@ -528,6 +591,7 @@ function renderBundleTitles(caseId, opt, titlesContainer, startStep) {
                     <input type="text" name="title_combined" class="form-control gp-input" required
                            placeholder="One title for ${subjectNamesList(opt.subjects)}"
                            value="${combinedTitle.replace(/"/g, '&quot;')}">
+                    ${extraMarksHtml(caseId, opt.subjects)}
                     ${combinedTakenTitlesHtml(opt.subjects)}
                 </div>
             </div>`;
@@ -547,6 +611,7 @@ function renderBundleTitles(caseId, opt, titlesContainer, startStep) {
                 <input type="text" name="title_${sub.pk}" class="form-control gp-input" required
                        placeholder="Enter project title for ${sub.name}"
                        value="${existing.title ? existing.title.replace(/"/g, '&quot;') : ''}">
+                ${extraMarksHtml(caseId, [sub])}
                 ${takenTitlesHtml(sub.pk)}
             </div>`;
         titlesContainer.appendChild(block);
@@ -559,9 +624,11 @@ function renderSubjectDetails() {
     const container = document.getElementById('gpSubjectDetails');
     const opt = getSelectedOption();
     container.innerHTML = '';
+    updateMemberLimitText();
     if (!opt) {
         updateStepNumbers(0);
         updateCaseInstructions(null, null);
+        updateAddMemberBtn();
         return;
     }
 
@@ -578,7 +645,7 @@ function renderSubjectDetails() {
                 <select name="case_bundle" id="gpCaseBundle" class="form-select gp-input" required>
                     ${caseOptions(existingCaseId)}
                 </select>
-                <p class="gp-hint mt-2 mb-0">Case 1 = one combined project. Case 2 = different project per subject.</p>
+                <p class="gp-hint gp-case-hint mt-2 mb-0" id="gpCaseHint"></p>
             </div>`;
         container.appendChild(caseBlock);
 
@@ -606,17 +673,26 @@ function renderSubjectDetails() {
                 <select name="case_${sub.pk}" class="form-select gp-input subject-case" required>
                     ${caseOptions(existing.case_id || '')}
                 </select>
+                <p class="gp-hint gp-case-hint mt-2 mb-0" id="gpCaseHint"></p>
             </div>
             <div class="gp-field mb-0">
                 <label class="gp-label"><span class="gp-num">${step + 1}</span> Project Title — ${sub.name}</label>
                 <input type="text" name="title_${sub.pk}" class="form-control gp-input" required
                        placeholder="Enter project title for ${sub.name}"
                        value="${existing.title ? existing.title.replace(/"/g, '&quot;') : ''}">
+                <div class="gp-case-extra"></div>
                 ${takenTitlesHtml(sub.pk)}
             </div>`;
         container.appendChild(block);
+        const caseEl = block.querySelector('.subject-case');
+        const extraEl = block.querySelector('.gp-case-extra');
+        function refreshSingleCase() {
+            updateCaseInstructions(caseEl.value, opt);
+            if (extraEl) extraEl.innerHTML = extraMarksHtml(caseEl.value, [sub]);
+        }
+        caseEl.addEventListener('change', refreshSingleCase);
+        refreshSingleCase();
         updateStepNumbers(2);
-        updateCaseInstructions(null, opt);
     }
 
     fillFacultyInitials();
@@ -699,7 +775,7 @@ function refreshMemberDropdowns() {
 
     const addBtn = document.getElementById('addMemberBtn');
     if (addBtn) {
-        const atLimit = memberRowCount() >= MAX_GROUP_MEMBERS;
+        const atLimit = memberRowCount() >= currentMaxMembers();
         addBtn.disabled = !hasSubject || atLimit;
         addBtn.classList.toggle('disabled', !hasSubject || atLimit);
     }
@@ -712,27 +788,65 @@ function onMemberEnrollChange(changedSelect) {
     refreshMemberDropdowns();
 }
 
-const MAX_GROUP_MEMBERS = {{ max_group_members }};
+const DEFAULT_MAX_MEMBERS = {{ max_group_members }};
 
 function memberRowCount() {
     return document.querySelectorAll('.member-row').length;
 }
 
+function currentMaxMembers() {
+    const opt = getSelectedOption();
+    if (!opt || !opt.subjects || !opt.subjects.length) return DEFAULT_MAX_MEMBERS;
+    const limits = opt.subjects.map(s => {
+        const n = parseInt(s.maxMembers, 10);
+        return n > 0 ? n : DEFAULT_MAX_MEMBERS;
+    });
+    return Math.min.apply(null, limits);
+}
+
+function updateMemberLimitText() {
+    const limit = currentMaxMembers();
+    const opt = getSelectedOption();
+    const subjectLine = document.getElementById('gpSubjectMemberLimit');
+    const memberLine = document.getElementById('gpMemberLimitText');
+    const count = memberRowCount();
+    const over = opt && count > limit;
+    if (subjectLine) {
+        subjectLine.textContent = opt
+            ? `Maximum ${limit} members allowed in this group.`
+            : 'Choose a subject to see how many members are allowed.';
+    }
+    if (memberLine) {
+        const hiddenNote = 'Students already in any project group (same batch) are hidden.';
+        if (!opt) {
+            memberLine.textContent = `Select a subject first. ${hiddenNote} Maximum ${DEFAULT_MAX_MEMBERS} members per group until a subject is chosen.`;
+        } else if (over) {
+            memberLine.textContent = `${hiddenNote} This subject allows ${limit} members. Remove extra members before submitting.`;
+        } else {
+            memberLine.textContent = `${hiddenNote} Maximum ${limit} members per group.`;
+        }
+    }
+    return { limit, over, atLimit: count >= limit };
+}
+
 function updateAddMemberBtn() {
     const btn = document.getElementById('addMemberBtn');
     const hint = document.getElementById('addMemberLimitHint');
+    const state = updateMemberLimitText();
     if (!btn) return;
     const hasSubject = getActiveSubjectIds().length > 0;
-    const atLimit = memberRowCount() >= MAX_GROUP_MEMBERS;
-    btn.disabled = !hasSubject || atLimit;
-    btn.classList.toggle('disabled', !hasSubject || atLimit);
+    btn.disabled = !hasSubject || state.atLimit;
+    btn.classList.toggle('disabled', !hasSubject || state.atLimit);
     if (hint) {
-        hint.hidden = !atLimit;
+        hint.textContent = state.over
+            ? `This subject allows ${state.limit} members. Remove extra members.`
+            : `Maximum ${state.limit} members allowed in one group.`;
+        hint.hidden = !state.atLimit;
     }
 }
 
 function addMemberRow(studentPk) {
-    if (!studentPk && memberRowCount() >= MAX_GROUP_MEMBERS) {
+    if (!studentPk && memberRowCount() >= currentMaxMembers()) {
         return;
     }
     const row = document.createElement('div');
@@ -788,7 +902,7 @@ function addMemberRow(studentPk) {
 }
 
 document.getElementById('addMemberBtn').onclick = () => addMemberRow('');
-INITIAL_MEMBERS.slice(0, MAX_GROUP_MEMBERS).forEach(pk => addMemberRow(pk));
+INITIAL_MEMBERS.slice(0, currentMaxMembers()).forEach(pk => addMemberRow(pk));
 if (!INITIAL_MEMBERS.length) addMemberRow('');
 refreshMemberDropdowns();
 updateAddMemberBtn();

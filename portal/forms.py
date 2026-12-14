@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm
 from django.utils import timezone
@@ -117,14 +119,31 @@ class AdminUserForm(forms.Form):
 class SubjectForm(forms.ModelForm):
     class Meta:
         model = Subject
-        fields = ['name', 'code', 'subject_type', 'max_marks_ipe', 'max_marks_gp']
+        fields = ['name', 'code', 'subject_type', 'max_marks_ipe', 'max_marks_gp', 'max_group_members']
+        labels = {
+            'max_group_members': 'Max members in a group',
+        }
         widgets = {
             'name': forms.TextInput(attrs={'class': 'form-control'}),
             'code': forms.TextInput(attrs={'class': 'form-control'}),
             'subject_type': forms.Select(attrs={'class': 'form-select'}),
             'max_marks_ipe': forms.NumberInput(attrs={'class': 'form-control'}),
             'max_marks_gp': forms.NumberInput(attrs={'class': 'form-control'}),
+            'max_group_members': forms.NumberInput(attrs={
+                'class': 'form-control',
+                'min': '1',
+                'max': '15',
+                'step': '1',
+            }),
         }
+
+    def clean_max_group_members(self):
+        value = self.cleaned_data.get('max_group_members')
+        if value is None:
+            return 3
+        if value < 1 or value > 15:
+            raise forms.ValidationError('Enter a group size from 1 to 15.')
+        return value
 
 
 class FacultyForm(forms.ModelForm):
@@ -623,11 +642,40 @@ class FormFieldForm(forms.ModelForm):
 class ProjectCaseForm(forms.ModelForm):
     class Meta:
         model = ProjectCase
-        fields = ['name', 'is_active']
+        fields = ['name', 'description', 'extra_marks_percent', 'is_active']
+        labels = {
+            'description': 'Description',
+            'extra_marks_percent': 'Extra marks (%)',
+        }
         widgets = {
             'name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. Case 1'}),
+            'description': forms.Textarea(attrs={
+                'class': 'form-control',
+                'rows': 3,
+                'placeholder': 'Shown to students under this case, e.g. One combined project for all subjects.',
+            }),
+            'extra_marks_percent': forms.NumberInput(attrs={
+                'class': 'form-control',
+                'min': '0',
+                'max': '100',
+                'step': '0.01',
+                'placeholder': '0',
+            }),
             'is_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['description'].required = False
+        self.fields['extra_marks_percent'].required = False
+
+    def clean_extra_marks_percent(self):
+        value = self.cleaned_data.get('extra_marks_percent')
+        if value in (None, ''):
+            return Decimal('0')
+        if value < 0 or value > 100:
+            raise forms.ValidationError('Enter a percentage from 0 to 100.')
+        return value
 
 
 class GPDeadlineForm(forms.Form):

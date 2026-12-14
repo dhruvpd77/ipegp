@@ -121,6 +121,10 @@ class Subject(models.Model):
     )
     max_marks_ipe = models.PositiveIntegerField(default=25)
     max_marks_gp = models.PositiveIntegerField(default=50)
+    max_group_members = models.PositiveIntegerField(
+        default=3,
+        help_text='Maximum students allowed in one GP group for this subject.',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -360,6 +364,16 @@ class FormField(models.Model):
 class ProjectCase(models.Model):
     """Selectable cases for GP project submissions."""
     name = models.CharField(max_length=150)
+    description = models.TextField(
+        blank=True,
+        help_text='Shown on the student GP project form when this case is listed or selected.',
+    )
+    extra_marks_percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=0,
+        help_text='Extra marks added on each subject marksheet total, as a percentage of the program total.',
+    )
     semester = models.ForeignKey(Semester, on_delete=models.CASCADE, related_name='project_cases')
     department = models.ForeignKey(Department, on_delete=models.CASCADE, null=True, blank=True, related_name='project_cases')
     is_active = models.BooleanField(default=True)
@@ -370,6 +384,22 @@ class ProjectCase(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def extra_percent_label(self):
+        """Whole-number percentage for display, or '' when no extra marks are set."""
+        value = self.extra_marks_percent
+        if value is None:
+            return ''
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return ''
+        if number <= 0:
+            return ''
+        if abs(number - round(number)) < 0.001:
+            return str(int(round(number)))
+        return f'{number:.2f}'.rstrip('0').rstrip('.')
 
 
 class GPGroup(models.Model):

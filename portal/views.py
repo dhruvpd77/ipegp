@@ -664,6 +664,23 @@ def subject_list(request):
         semester = resolve_semester(request.user, ctx, request)
         subjects = Subject.objects.filter(semester=semester) if semester else Subject.objects.all()
 
+    if request.method == 'POST' and request.POST.get('form_type') == 'update_max_members':
+        subj = subjects.filter(pk=request.POST.get('subject_id')).first()
+        raw = (request.POST.get('max_group_members') or '').strip()
+        try:
+            limit = int(raw)
+        except (TypeError, ValueError):
+            limit = 0
+        if not subj:
+            messages.error(request, 'Subject not found.')
+        elif limit < 1 or limit > 15:
+            messages.error(request, 'Enter a maximum group size from 1 to 15.')
+        else:
+            subj.max_group_members = limit
+            subj.save(update_fields=['max_group_members'])
+            messages.success(request, f'{subj.name} allows {limit} members in a group.')
+        return redirect(request.get_full_path())
+
     if request.method == 'POST':
         form = SubjectForm(request.POST)
         if form.is_valid():
@@ -3108,25 +3125,6 @@ def project_case_list(request):
     dept = resolve_department(request.user, ctx, request) if request.user.role != User.Role.DEPARTMENT_ADMIN else ctx.get('department')
     semester = dept.semester if dept else ctx.get('semester') or resolve_semester(request.user, ctx, request)
 
-    if request.method == 'POST' and request.POST.get('form_type') == 'add_case':
-        form = ProjectCaseForm(request.POST)
-        if form.is_valid() and semester:
-            case = form.save(commit=False)
-            case.semester = semester
-            if request.user.role == User.Role.DEPARTMENT_ADMIN:
-                case.department = ctx['department']
-            elif dept:
-                case.department = dept
-            case.save()
-            messages.success(request, f'Case "{case.name}" added.')
-            return redirect('portal:project_case_list')
-    else:
-        form = ProjectCaseForm()
-
-    if request.method == 'POST' and request.POST.get('form_type') == 'delete_case':
-        ProjectCase.objects.filter(pk=request.POST.get('case_id')).delete()
-        messages.success(request, 'Case deleted.')
-
     cases = ProjectCase.objects.filter(semester=semester) if semester else ProjectCase.objects.none()
     scope_dept = None
     if request.user.role == User.Role.DEPARTMENT_ADMIN:
@@ -3135,6 +3133,46 @@ def project_case_list(request):
         scope_dept = dept
     if scope_dept:
         cases = cases.filter(Q(department=scope_dept) | Q(department__isnull=True))
+
+    form = ProjectCaseForm()
+    if request.method == 'POST':
+        form_type = request.POST.get('form_type')
+        if form_type == 'add_case':
+            form = ProjectCaseForm(request.POST)
+            if form.is_valid() and semester:
+                case = form.save(commit=False)
+                case.semester = semester
+                if request.user.role == User.Role.DEPARTMENT_ADMIN:
+                    case.department = ctx['department']
+                elif dept:
+                    case.department = dept
+                case.save()
+                messages.success(request, f'Case "{case.name}" added.')
+                return redirect(request.get_full_path())
+            if not semester:
+                messages.error(request, 'Select a department before adding a case.')
+        elif form_type == 'update_case':
+            case = cases.filter(pk=request.POST.get('case_id')).first()
+            if not case:
+                messages.error(request, 'Case not found.')
+            else:
+                edit_form = ProjectCaseForm(request.POST, instance=case)
+                if edit_form.is_valid():
+                    edit_form.save()
+                    messages.success(request, f'Case "{edit_form.instance.name}" updated.')
+                else:
+                    messages.error(
+                        request,
+                        'Could not update the case. The name is required, and extra marks must be a percentage from 0 to 100.',
+                    )
+            return redirect(request.get_full_path())
+        elif form_type == 'delete_case':
+            deleted, _ = cases.filter(pk=request.POST.get('case_id')).delete()
+            if deleted:
+                messages.success(request, 'Case deleted.')
+            else:
+                messages.error(request, 'Case not found.')
+            return redirect(request.get_full_path())
 
     return render(request, 'portal/forms/project_cases.html', {
         'cases': cases,

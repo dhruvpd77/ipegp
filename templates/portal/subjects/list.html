@@ -49,6 +49,12 @@
                     </div>
                     <div class="mb-3"><label class="form-label">Max Marks (IPE)</label>{{ form.max_marks_ipe }}</div>
                     <div class="mb-3"><label class="form-label">Max Marks (GP)</label>{{ form.max_marks_gp }}</div>
+                    <div class="mb-3">
+                        <label class="form-label">Max members in a group</label>
+                        {{ form.max_group_members }}
+                        <div class="form-text">Students cannot add more than this many members when they pick this subject.</div>
+                        {% for error in form.max_group_members.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                    </div>
                     {% if semester %}
                     <div class="alert alert-light border small py-2 mb-3">
                         Semester: <strong>{{ semester.name }}</strong> (all departments)
@@ -66,10 +72,19 @@
             <div class="portal-card-body p-0">
                 <div class="table-responsive">
                     <table class="table table-custom table-hover mb-0">
-                        <thead><tr><th>Name</th><th>Code</th><th>Type</th><th>Scope</th><th>IPE Max</th><th>GP Max</th><th>Actions</th></tr></thead>
+                        <thead><tr><th>Max members</th><th>Name</th><th>Code</th><th>Type</th><th>Scope</th><th>IPE Max</th><th>GP Max</th><th>Actions</th></tr></thead>
                         <tbody>
                         {% for s in subjects %}
                         <tr>
+                            <td>
+                                <form method="post" class="d-flex align-items-center gap-1">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="form_type" value="update_max_members">
+                                    <input type="hidden" name="subject_id" value="{{ s.pk }}">
+                                    <input type="number" name="max_group_members" value="{{ s.max_group_members }}" min="1" max="15" step="1" class="form-control form-control-sm" style="width:4.2rem" aria-label="Maximum members for {{ s.name }}">
+                                    <button type="submit" class="btn btn-sm btn-primary-custom">Save</button>
+                                </form>
+                            </td>
                             <td class="fw-semibold">{{ s.name }}</td>
                             <td>{{ s.code|default:"—" }}</td>
                             <td>
@@ -90,7 +105,7 @@
                             </td>
                         </tr>
                         {% empty %}
-                        <tr><td colspan="7" class="text-center text-muted py-4">No subjects added yet.</td></tr>
+                        <tr><td colspan="8" class="text-center text-muted py-4">No subjects added yet.</td></tr>
                         {% endfor %}
                         </tbody>
                     </table>

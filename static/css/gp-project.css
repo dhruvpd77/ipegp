@@ -886,6 +886,42 @@
     font-size: 0.8rem;
     line-height: 1.5;
     color: #334155;
+    white-space: pre-line;
+}
+
+.gp-case-hint {
+    white-space: pre-line;
+}
+
+.gp-extra-marks {
+    margin-top: 0.55rem;
+    padding: 0.45rem 0.7rem;
+    border-radius: 0.5rem;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #065f46;
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.gp-extra-marks-inline {
+    display: inline-block;
+    margin-top: 0.35rem;
+}
+
+.gp-extra-badge {
+    display: inline-block;
+    margin-top: 0.35rem;
+    margin-left: 0.35rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: #065f46;
+    background: #d1fae5;
+    border: 1px solid #6ee7b7;
 }
 
 .gp-project-case-badge {
