@@ -869,6 +869,79 @@ def faculty_delete(request, pk):
     return redirect(_faculty_redirect(request, dept))
 
 
+def _faculty_username_base(fac):
+    raw = ''.join((fac.mentor_code or '').split())
+    return (raw or f'fac_{fac.pk}')[:140]
+
+
+def _username_owner_blocks(user, fac):
+    """True when this login already belongs to a different faculty or a student."""
+    other_fac = Faculty.objects.filter(user=user).exclude(pk=fac.pk).exists()
+    if other_fac:
+        return True
+    return Student.objects.filter(user=user).exists()
+
+
+def _available_faculty_username(fac):
+    """Mentor code when free, otherwise a unique fac_<id> username."""
+    base = _faculty_username_base(fac)
+    candidate = base
+    for n in range(0, 30):
+        taken = User.objects.filter(username__iexact=candidate).first()
+        if not taken or not _username_owner_blocks(taken, fac):
+            return candidate
+        candidate = f'{base[:110]}_{fac.pk}' if n == 0 else f'fac_{fac.pk}_{n}'
+    return f'fac_{fac.pk}_{User.objects.count()}'
+
+
+def _issue_faculty_credential(fac, generated_by):
+    """Create or reset a faculty login without crashing on a duplicate username."""
+    password = Faculty.generate_password()
+    first_name = (fac.name or '')[:150]
+    if fac.user_id:
+        user = fac.user
+        user.set_password(password)
+        user.role = User.Role.FACULTY
+        if first_name and not user.first_name:
+            user.first_name = first_name
+        user.save(update_fields=['password', 'role', 'first_name'])
+    else:
+        username = _available_faculty_username(fac)
+        user = User.objects.filter(username__iexact=username).first()
+        if user and _username_owner_blocks(user, fac):
+            username = f'fac_{fac.pk}'
+            user = User.objects.filter(username__iexact=username).first()
+        if user:
+            user.set_password(password)
+            user.role = User.Role.FACULTY
+            if first_name and not user.first_name:
+                user.first_name = first_name
+            user.save(update_fields=['password', 'role', 'first_name'])
+        else:
+            try:
+                user = User.objects.create_user(
+                    username=username,
+                    password=password,
+                    role=User.Role.FACULTY,
+                    first_name=first_name,
+                )
+            except IntegrityError:
+                username = f'fac_{fac.pk}_{Faculty.generate_password()}'
+                user = User.objects.create_user(
+                    username=username[:150],
+                    password=password,
+                    role=User.Role.FACULTY,
+                    first_name=first_name,
+                )
+        fac.user = user
+    fac.credentials_generated = True
+    fac.save(update_fields=['user', 'credentials_generated'])
+    GeneratedCredential.objects.create(
+        user=user, plain_password=password, generated_by=generated_by,
+    )
+    return user, password
+
+
 @role_required(User.Role.DEPARTMENT_ADMIN, User.Role.SEMESTER_ADMIN, User.Role.SUPER_ADMIN)
 def generate_faculty_credentials(request):
     ctx = get_user_context(request.user)
@@ -879,32 +952,34 @@ def generate_faculty_credentials(request):
         return redirect(_faculty_redirect(request, dept))
 
     creds = []
+    failed = []
     for fid in faculty_ids:
-        fac = get_object_or_404(Faculty, pk=fid)
+        fac = Faculty.objects.filter(pk=fid).select_related('user', 'department').first()
+        if not fac:
+            continue
         if dept and fac.department_id != dept.pk:
             continue
         if not dept and not _department_in_scope(request.user, ctx, fac.department):
             continue
-        username = fac.mentor_code or f"fac_{fac.pk}"
-        password = Faculty.generate_password()
-        if fac.user:
-            fac.user.set_password(password)
-            fac.user.save()
-            user = fac.user
-        else:
-            user = User.objects.create_user(
-                username=username, password=password,
-                role=User.Role.FACULTY, first_name=fac.name,
-            )
-            fac.user = user
-            fac.credentials_generated = True
-            fac.save()
-        GeneratedCredential.objects.create(user=user, plain_password=password, generated_by=request.user)
+        try:
+            user, password = _issue_faculty_credential(fac, request.user)
+        except Exception:
+            failed.append(fac.name)
+            continue
         creds.append([user.username, password, fac.name, 'Faculty'])
+
+    if not creds:
+        if failed:
+            messages.error(request, 'Could not generate credentials. Check the selected faculty and try again.')
+        else:
+            messages.warning(request, 'Select at least one faculty member in this department.')
+        return redirect(_faculty_redirect(request, dept))
 
     if request.POST.get('download') == '1':
         return export_credentials_excel(creds, 'faculty_credentials.xlsx')
     messages.success(request, f'Generated credentials for {len(creds)} faculty members.')
+    if failed:
+        messages.warning(request, 'Skipped: ' + ', '.join(failed[:6]))
     return redirect(_faculty_redirect(request, dept))
 
 
