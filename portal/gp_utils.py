@@ -1081,7 +1081,8 @@ def export_gp_submissions_excel(groups, template=None, filename='gp_project_deta
     Export GP submissions matching the official template layout:
     - Row 1: yellow merged title banner
     - Row 2: column headers
-    - One row per student; Group ID & Project Title merged per group
+    - One row per student; Group ID, Project Title, and Subject Faculty
+      are repeated on every member of the group
     """
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
@@ -1163,7 +1164,6 @@ def export_gp_submissions_excel(groups, template=None, filename='gp_project_deta
     # Re-sort after persist so stored IDs drive display order
     groups = sorted(groups, key=_group_sort_key)
     data_row = 3
-    merge_ranges = []
     group_end_rows = []
 
     for group in groups:
@@ -1196,7 +1196,7 @@ def export_gp_submissions_excel(groups, template=None, filename='gp_project_deta
             member_data = getattr(detail, 'member_data', {}) or {}
 
             row_vals = [
-                gid if idx == 0 else None,
+                gid,
                 case_name,
                 s.enrollment_no,
                 s.name,
@@ -1205,7 +1205,7 @@ def export_gp_submissions_excel(groups, template=None, filename='gp_project_deta
                 gender,
                 g_div,
                 r_div,
-                title if idx == 0 else None,
+                title,
                 faculty,
             ]
             for field in extra_group_fields:
@@ -1230,15 +1230,7 @@ def export_gp_submissions_excel(groups, template=None, filename='gp_project_deta
 
         end_row = data_row - 1
         if end_row >= start_row:
-            merge_ranges.append((start_row, end_row, 1))   # Group ID
-            merge_ranges.append((start_row, end_row, 10))  # Project Title
-            merge_ranges.append((start_row, end_row, 11))  # Faculty Initials
             group_end_rows.append(end_row)
-
-    for start_row, end_row, col in merge_ranges:
-        ws.merge_cells(start_row=start_row, start_column=col, end_row=end_row, end_column=col)
-        merged = ws.cell(row=start_row, column=col)
-        merged.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
 
     for end_row in group_end_rows:
         for col in range(1, num_cols + 1):
