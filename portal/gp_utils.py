@@ -485,14 +485,6 @@ def bundle_subject_entries_from_groups(groups):
     ]
 
 
-def gp_case_uses_combined_title(case):
-    """Case 1 — one shared project title for all subjects in a practical bundle."""
-    if not case:
-        return False
-    name = normalize_label(case.name).lower()
-    return bool(re.match(r'^case\s*1\b', name)) or name in ('case 1', 'case1')
-
-
 def _resolve_subject_entry_from_post(post, sid, subj, case_bundle='', title_combined=''):
     """Build case_id and title for one subject from POST (bundle or per-subject fields)."""
     if case_bundle:
@@ -598,8 +590,6 @@ def save_gp_submission(student, dept, post, group=None):
     subject_entries = []
     case_bundle = post.get('case_bundle', '').strip()
     title_combined = post.get('title_combined', '').strip()
-    bundle_case = ProjectCase.objects.filter(pk=case_bundle).first() if case_bundle else None
-    combined_title_mode = gp_case_uses_combined_title(bundle_case)
 
     if len(subject_ids) > 1 and not case_bundle:
         errors.append('Please select a project case.')
@@ -615,11 +605,7 @@ def save_gp_submission(student, dept, post, group=None):
         if not case_id and len(subject_ids) == 1:
             errors.append(f'Please select a project case for {subj.name}.')
         if not title:
-            if combined_title_mode:
-                if not any('project title for all subjects' in e for e in errors):
-                    errors.append('Please enter a project title for all subjects.')
-            else:
-                errors.append(f'Please enter a project title for {subj.name}.')
+            errors.append(f'Please enter a project title for {subj.name}.')
         subject_entries.append({
             'subject': subj,
             'case_id': case_id or None,

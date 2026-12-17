@@ -652,7 +652,7 @@ class ProjectCaseForm(forms.ModelForm):
             'description': forms.Textarea(attrs={
                 'class': 'form-control',
                 'rows': 3,
-                'placeholder': 'Shown to students under this case, e.g. One combined project for all subjects.',
+                'placeholder': 'Shown to students under this case, e.g. Enter a separate project title for every subject.',
             }),
             'extra_marks_percent': forms.NumberInput(attrs={
                 'class': 'form-control',
